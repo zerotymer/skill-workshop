@@ -128,6 +128,7 @@ M5에서 구현한 내용:
 | 번역 검토 | 두 단계: 요약 내용 승인, 에디션 다이제스트 승인 | 확정(M4) |
 | 토큰 폐기 | 리소스 서버는 토큰이 저장되어 있는지도 확인해 폐기를 즉시 반영한다 | 확정(M5) |
 | 서비스 아이덴티티 | 승인·게시·관리를 못 하는 표시된 사용자. 그 클라이언트에는 게시 scope가 없다 | 확정(M5) |
+| 훅 작성(BL-03) | `workshop/hooks`: 워크스페이스·스킬 범위 구독, 변경할 수 없는 버전(이벤트와 핸들러 설정), 추가만 가능한 검토·감사 기록, 서버에만 두고 한 번만 보여 주는 서명 비밀. 권한은 훅의 범위를 따른다(`policy.can_in_scope`). Author가 편집하고, 그 버전을 쓰지 않은 Reviewer가 승인하며, Maintainer가 활성화·해제한다. 대상은 관리자가 정한 `HOOK_ALLOWED_DESTINATIONS` origin과 맞아야 한다(활성화 때 다시 확인). 시험 실행은 예시 봉투, 서명 미리보기, 오류를 돌려주며 연결을 열지 않는다. 이벤트는 `release.published`, `release.rolled_back`, 스키마 버전 1. 전송은 BL-04 | 확정(BL-03) |
 | 백그라운드 워커(BL-02) | 고정된 `input_digest`, 시도 횟수, 상태, 결과를 기록하는 PostgreSQL `Job` 테이블. `FOR UPDATE SKIP LOCKED`로 선점하고, heartbeat 스레드가 임대를 갱신하며, 현재 임대 소유자만 결과를 기록한다. 만료된 임대는 다른 워커가 인수하고, 실패는 `max_attempts`까지 지연 후 재시도한다. 종류·입력마다 활성 작업은 하나뿐이다. 에디션 빌드는 실행할 때 고정된 입력과 요청자 권한을 다시 확인한다. 실행 평가와 일회성 실행 환경은 아직 만들지 않았다 | 확정(BL-02 워커 부분) |
 | `npx skills`(BL-05) | `/.well-known/agent-skills/index.json`과 `/skills/{name}/...`에 well-known 탐색 목록 v0.2.0을 제공하며, 익명으로 읽을 수 있는 공개 릴리스만 싣는다. 항목은 평평한 `skill.zip`(CLI 요구대로 `SKILL.md`가 루트)을 가리키고, `package.zip`은 루트 디렉터리를 유지한다. 두 ZIP 모두 리비전마다 한 번 저장해(`PackageArchive`) 목록 digest가 항상 내려주는 바이트와 일치한다. `skills@1.9.1`로 종단 간 테스트 | 확정(BL-05) |
 | 리버스 프록시(BL-01) | Caddy가 HTTPS를 종료한다. 앱은 `X-Forwarded-Proto/For`를 `TRUSTED_PROXIES`에서 온 것만 신뢰하고(ASGI 최상위에서 한 번 적용), `X-Forwarded-Host`는 쓰지 않으며, 외부 URL은 `WORKSHOP_ORIGIN`에서만 만든다. MCP 스트림을 위해 `flush_interval -1`, 압축 없음 | 확정(BL-01) |

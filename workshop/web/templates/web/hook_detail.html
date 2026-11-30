@@ -1,0 +1,73 @@
+{% extends "web/base.html" %}
+{% block title %}{{ subscription.name }} · Hooks · Skill Workshop{% endblock %}
+{% block content %}
+<p><a href="{% url 'web:hooks_list' subscription.workspace.slug %}">← Hooks</a></p>
+<h1>{{ subscription.name }}</h1>
+<p>Scope <code>{{ subscription.scope_label }}</code> ·
+  {% if subscription.active_version %}active: v{{ subscription.active_version.number }}{% else %}disabled{% endif %}</p>
+
+{% if secret %}
+<div class="errors"><strong>Signing secret (shown once):</strong> <code>{{ secret }}</code><br>
+Give it to the receiving system to verify <code>Workshop-Signature</code>. It is not shown again.</div>
+{% endif %}
+{% if errors %}
+<div class="errors"><strong>Not accepted</strong><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>
+{% endif %}
+
+{% if can_activate and subscription.active_version %}
+<form method="post" action="{% url 'web:hook_disable' subscription.workspace.slug subscription.pk %}">{% csrf_token %}<button>Disable</button></form>
+{% endif %}
+
+<h2>Versions</h2>
+<table>
+  <tr><th>Version</th><th>Event</th><th>Config</th><th>Review</th><th></th></tr>
+  {% for row in versions %}{% with v=row.version %}
+  <tr>
+    <td>v{{ v.number }}<br><span class="meta">{{ v.created_by.get_username }}</span></td>
+    <td>{{ v.event_type }}</td>
+    <td><pre>{{ row.config }}</pre></td>
+    <td>{% if row.approved %}approved by {{ row.review.reviewer.get_username }}{% elif row.review %}{{ row.review.get_decision_display }}{% else %}pending{% endif %}
+      {% if can_review and not row.approved %}
+        {% if not row.own %}<form class="inline" method="post" action="{% url 'web:hook_review' subscription.workspace.slug subscription.pk %}">{% csrf_token %}<input type="hidden" name="version" value="{{ v.number }}"><input type="hidden" name="decision" value="approve"><button>Approve</button></form>{% endif %}
+        <form class="inline" method="post" action="{% url 'web:hook_review' subscription.workspace.slug subscription.pk %}">{% csrf_token %}<input type="hidden" name="version" value="{{ v.number }}"><input type="hidden" name="decision" value="request_changes"><button>Request changes</button></form>
+      {% endif %}</td>
+    <td>
+      <form class="inline" method="post" action="{% url 'web:hook_dry_run' subscription.workspace.slug subscription.pk %}">{% csrf_token %}<input type="hidden" name="version" value="{{ v.number }}"><button>Dry run</button></form>
+      {% if can_activate and row.approved and subscription.active_version_id != v.pk %}
+      <form class="inline" method="post" action="{% url 'web:hook_activate' subscription.workspace.slug subscription.pk %}">{% csrf_token %}<input type="hidden" name="version" value="{{ v.number }}"><button>Activate</button></form>
+      {% endif %}
+    </td>
+  </tr>
+  {% endwith %}{% endfor %}
+</table>
+
+{% if dry %}
+<h2>Dry run (nothing was sent)</h2>
+{% if dry_errors %}<div class="errors"><ul>{% for e in dry_errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+<pre>{{ dry }}</pre>
+{% endif %}
+
+{% if can_edit %}
+<h2>New version</h2>
+<form method="post" action="{% url 'web:hook_version' subscription.workspace.slug subscription.pk %}">{% csrf_token %}
+  <select name="event_type">{% for e in events %}<option value="{{ e.name }}"{% if latest and latest.event_type == e.name %} selected{% endif %}>{{ e.name }}</option>{% endfor %}</select>
+  <input name="url" value="{{ latest.config.url|default:'' }}" size="50" required>
+  <input name="timeout_seconds" value="{{ latest.config.timeout_seconds|default:'' }}" size="6">
+  <button>Save as new version</button>
+</form>
+<form method="post" action="{% url 'web:hook_dry_run' subscription.workspace.slug subscription.pk %}">{% csrf_token %}
+  <p class="meta">Or dry-run an unsaved configuration:</p>
+  <select name="event_type">{% for e in events %}<option value="{{ e.name }}">{{ e.name }}</option>{% endfor %}</select>
+  <input name="url" placeholder="https://..." size="50"> <button>Dry run</button>
+</form>
+{% endif %}
+
+<h2>Audit</h2>
+<table>
+  <tr><th>When</th><th>Actor</th><th>Action</th><th>Version</th><th>Detail</th></tr>
+  {% for e in audit %}
+  <tr><td>{{ e.created_at|date:"Y-m-d H:i:s" }}</td><td>{{ e.actor.get_username }}</td><td>{{ e.action }}</td>
+      <td>{% if e.version %}v{{ e.version.number }}{% endif %}</td><td>{{ e.detail }}</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}
