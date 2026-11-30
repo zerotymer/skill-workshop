@@ -4,6 +4,7 @@ from django.urls import include, path
 from django.views.generic import RedirectView
 
 from workshop.oauth import views as oauth_views
+from workshop.web import views as web_views
 
 urlpatterns = [
     path("", RedirectView.as_view(pattern_name="web:skill_list"), name="home"),
@@ -23,6 +24,11 @@ urlpatterns = [
         ".well-known/oauth-protected-resource/<str:resource>",
         oauth_views.protected_resource_metadata,
         name="oauth_protected_resource",
+    ),
+    path(
+        ".well-known/agent-skills/index.json",
+        web_views.discovery_index,
+        name="discovery_index",
     ),
     path("api/", include("workshop.api.urls")),
     path("", include("workshop.web.urls")),

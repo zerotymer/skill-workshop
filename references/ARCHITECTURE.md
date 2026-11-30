@@ -128,5 +128,6 @@ Streamable HTTP at `/mcp` with three tools: `search_skills` (permission filter a
 | Translation review | Two steps: summary content approval, then edition digest approval | Final (M4) |
 | Token revocation | Resource servers also require the token to be stored, so revocation is immediate | Final (M5) |
 | Service identities | Marked users that never approve, publish or administer; no publish scopes for their clients | Final (M5) |
+| `npx skills` (BL-05) | Well-known discovery v0.2.0 at `/.well-known/agent-skills/index.json` and `/skills/{name}/...`, anonymous public releases only. Entries point to a flat `skill.zip` (`SKILL.md` at the root, as the CLI requires); `package.zip` keeps its root directory. Both archives are stored once per revision (`PackageArchive`), so index digests always match the bytes served. Tested end to end with `skills@1.9.1` | Final (BL-05) |
 | Reverse proxy (BL-01) | Caddy terminates HTTPS; the app trusts `X-Forwarded-Proto/For` only from `TRUSTED_PROXIES` (applied once at the ASGI root), never uses `X-Forwarded-Host`, and builds external URLs only from `WORKSHOP_ORIGIN`. `flush_interval -1`, no compression, for MCP streams | Final (BL-01) |
 | Redirect URI schemes | `http` and `https` both allowed; HTTPS is enforced by the reverse proxy layer (BL-01), not the application. Loopback ports follow RFC 8252 | Final (M5) |

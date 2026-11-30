@@ -15,7 +15,7 @@ from workshop.access import policy
 from workshop.access.policy import Action, Forbidden, NotVisible
 from workshop.domain.package import validate_skill_name
 from workshop.editions import services as edition_services
-from workshop.skills import services
+from workshop.skills import discovery, services
 from workshop.skills.models import Review, Skill
 
 # Served inline as plain text; everything else is an attachment.
@@ -78,6 +78,10 @@ def _detail(request, skill, *, errors=(), status=200):
                 "review": latest,
                 "approved": services.is_approved(revision),
                 "is_contributor": any(c.pk == user.pk for c in revision.contributors.all()),
+                # Authors learn early when `npx skills` would refuse the package.
+                "cli_warnings": (
+                    services.cli_limit_warnings(revision) if perms[Action.READ_CANDIDATE] else []
+                ),
             }
         )
     published = policy.visible_current_release(user, skill)
@@ -259,6 +263,17 @@ def version_package(request, name, digest):
 
 @readable
 @require_GET
+def version_skill_zip(request, name, digest):
+    """The flat archive (SKILL.md at the root) that discovery entries point to."""
+    revision = _visible_revision(request, name, digest)
+    response = HttpResponse(services.flat_zip(revision), content_type="application/zip")
+    hex_digest = digest.removeprefix("sha256:")
+    response["Content-Disposition"] = f'attachment; filename="{name}-{hex_digest[:12]}-skill.zip"'
+    return response
+
+
+@readable
+@require_GET
 def version_file(request, name, digest, path):
     revision = _visible_revision(request, name, digest)
     row = revision.files.select_related("blob").filter(path=path).first()
@@ -289,6 +304,7 @@ def connect(request):
             "api_url": settings.API_RESOURCE,
             "issuer": settings.OAUTH_ISSUER,
             "client_id": settings.PUBLIC_CLIENT_ID,
+            "origin": settings.WORKSHOP_ORIGIN,
             "redirect_uris": settings.PUBLIC_CLIENT_REDIRECT_URIS,
             "scopes": settings.PUBLIC_CLIENT_SCOPES,
         },
@@ -303,3 +319,26 @@ def healthz(request):
     )
     response["Cache-Control"] = "no-store"
     return response
+
+
+def _discovery_response(body: dict) -> HttpResponse:
+    response = HttpResponse(json.dumps(body, indent=2), content_type="application/json")
+    # Public, but revalidated every time so a withdrawal takes effect at once.
+    response["Cache-Control"] = "no-cache"
+    response["Access-Control-Allow-Origin"] = "*"
+    return response
+
+
+@require_GET
+def discovery_index(request):
+    """`npx skills add <origin>`: every anonymously readable skill (SPEC §10 BL-05)."""
+    return _discovery_response(discovery.site_index())
+
+
+@require_GET
+def skill_discovery_index(request, name):
+    """`npx skills add <origin>/skills/<name>`: that one skill, or 404 if not public."""
+    body = discovery.skill_index(name)
+    if body is None:
+        raise Http404
+    return _discovery_response(body)

@@ -15,4 +15,14 @@ only your own permissions. MCP always needs a token: there is no anonymous MCP a
 </table>
 <p>Most MCP clients find the authorization server on their own from the MCP URL; give them the
 client ID above if they ask for one.</p>
+
+<h2>Install public skills with <code>npx skills</code></h2>
+<p>Skills that a Maintainer has made public can be installed with the
+<a href="https://github.com/vercel-labs/skills">skills CLI</a>, which reads this site's
+discovery index. The CLI sends no credentials, so private skills are not offered; download their
+ZIP here and install it from a local path instead.</p>
+<pre>DISABLE_TELEMETRY=1 npx skills add {{ origin }} --list
+DISABLE_TELEMETRY=1 npx skills add {{ origin }}/skills/&lt;name&gt;</pre>
+<p><code>DISABLE_TELEMETRY=1</code> keeps the CLI from reporting this server's address to
+skills.sh.</p>
 {% endblock %}

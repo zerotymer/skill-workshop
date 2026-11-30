@@ -46,7 +46,8 @@
   <tr><th>Digest</th><th>Frozen</th><th>Review</th><th>Visibility</th><th></th></tr>
   {% for row in rows %}{% with r=row.revision %}
   <tr>
-    <td><a href="{% url 'web:version_manifest' skill.name r.digest %}"><code>{{ r.digest }}</code></a>
+    <td>{% if row.cli_warnings %}<div class="errors">npx skills would refuse this revision: {{ row.cli_warnings|join:"; " }}</div>{% endif %}
+      <a href="{% url 'web:version_manifest' skill.name r.digest %}"><code>{{ r.digest }}</code></a>
       {% if can.read_candidate %}{% for locale in locales %} · <a href="{% url 'web:edition_editor' skill.name r.digest locale %}">{{ locale }} edition</a>{% endfor %}{% endif %}</td>
     <td>{{ r.created_at|date:"Y-m-d H:i" }}</td>
     <td>
