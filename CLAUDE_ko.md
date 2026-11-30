@@ -1,12 +1,39 @@
-<!-- agent-harness:begin agent-harness -->
+# CLAUDE.md
+
+이 파일은 이 저장소에서 작업하는 Claude Code(claude.ai/code)를 위한 지침이다.
+
+## 프로젝트 상태
+
+Skill Workshop은 Agent Skills 패키지를 게시·버전 관리·번역·배포하는 서비스다. **아직 애플리케이션 코드가 없으므로** 빌드·린트·테스트 명령도 없다. 설계는 `references/SPEC.md`(영어)와 `references/SPEC_ko.md`(한국어)에 있다. 두 파일은 번역 쌍이므로 함께 수정한다. 무엇이든 설계하거나 구현하기 전에 관련 SPEC 절을 읽는다.
+
+예정 스택(SPEC §1, §8): 최소 배포는 Django 애플리케이션 하나와 PostgreSQL이며, 인가 서버는 Django OAuth Toolkit을 쓴다. Gitea, 기계 번역, 백그라운드 워커, Caddy 리버스 프록시는 선택 통합(SPEC §10 백로그)이며 기본 요구 사항으로 만들지 않는다.
+
+## 아키텍처 불변 조건
+
+아래 규칙은 SPEC의 여러 절에 걸쳐 있어 따로 보면 깨뜨리기 쉽다.
+
+- **계층.** 웹 화면, REST API(`/api`), 원격 MCP(`/mcp`)는 같은 Django 애플리케이션 서비스 위의 얇은 어댑터다. 도메인 규칙(식별, 불변 리비전, 게시 포인터, 에디션)은 HTTP, Git, 모델 제공자와 독립적으로 유지한다.
+- **서로 독립된 두 다이제스트.** 패키지 리비전 ID(`sha256:…`, 접두어 `skill-package-v1`)는 설치 가능한 패키지만 다룬다. 리더 에디션 다이제스트(접두어 `skill-edition-v1`)는 정적 HTML 내보내기를 다룬다. 번역이나 렌더러를 바꾸면 에디션 다이제스트만 바뀌고 패키지 다이제스트는 바뀌지 않는다. 둘 다 SPEC §3의 바이트 단위 매니페스트 알고리즘을 쓴다.
+- **불변성과 게시.** 초안은 바꿀 수 있다. 리뷰·승인·게시는 고정된 다이제스트에 묶인다. 게시와 롤백은 같은 트랜잭션 포인터 이동이며, 기대하는 현재 리비전을 확인하고(충돌 시 409) 감사 이벤트를 추가한다.
+- **원본 바이트 보존.** 가져오기·내보내기는 파일 내용과 줄 끝을 바이트 단위로 그대로 유지한다. 가져오기나 렌더링 중에 번들 스크립트를 실행하지 않는다.
+- **접근 제어.** 다이제스트 URL, 에디션 자산, 매니페스트를 포함해 모든 목록·상세·다운로드 요청에서 접근을 확인한다. 호출자가 볼 수 없는 리소스는 404, 보이는 리소스에 대한 금지된 작업은 403을 반환한다. 블롭 중복 제거가 다른 스킬에 대한 접근 권한을 주지 않는다. 만료되지 않은 JWT가 있어도 요청마다 데이터베이스 권한을 다시 확인한다. 새 리비전은 비공개로 시작하며, 공개 전환은 별도로 감사되는 작업이다.
+- **직무 분리.** 후보를 편집한 사람은 그 후보를 승인할 수 없다. 서비스 아이덴티티(Gitea 가져오기, 평가 워커)는 승인하거나 게시할 수 없다.
+
+SPEC §9에 구현이 충족해야 할 인수 기준이 있다.
+
+## 하네스 명령
+
+- `bash instructions/agent-db.sh timestamp`: `completed.log`에 쓰는 날짜·시간 형식을 출력한다.
+- `bash instructions/agent-db.sh instruction-complete <uuid> <summary>`: 로그에 한 줄을 추가하고 데이터베이스를 동기화한다. 파일의 상태를 `DONE`으로 바꾸고 `instructions/.completed/<UUID>.md`로 옮기는 일은 직접 해야 한다.
+
 ## 에이전트 하네스
 
-agent-harness-tui가 `harness.toml`에서 생성한 블록이다. 이 블록 밖의 내용은 자유롭게 편집한다. 블록 안을 수정하면 충돌로 보고된다.
+agent-harness-tui는 이 초기 구성만 만들었고 더는 쓰지 않는다. `harness.toml`이나 lock 파일은 없다. 이 절을 직접 편집하고 `CLAUDE.md`와 내용을 맞춘다.
 
 ### 경로
 
 - `instructions/`: 진행 중인 작업 지시서.
-- `instructions/.completed/<UUID>.md`: 완료된 지시서.
+- `instructions/.completed/<UUID>.md`: 완료된 지시서. 빈 디렉터리는 `.gitkeep`으로 Git에 남긴다.
 - `instructions/completed.log`: 완료 로그, 추가만 가능.
 - `references/`: 참조 문서.
 - `.skills/<id>/`: 스킬 원본 패키지. 관련 주제가 나오면 해당 위치의 `SKILL.md`를 읽는다. 여기에 경로를 적는다고 에이전트가 자동으로 찾는 것은 아니다.
@@ -33,13 +60,12 @@ agent-harness-tui가 `harness.toml`에서 생성한 블록이다. 이 블록 밖
 
 ### Git
 
-- 추적: `instructions/`(`instructions/.completed/`와 `instructions/completed.log` 포함), `references/`, `.skills/`, `harness.toml`, `harness.lock.json`, 루트 지침 파일.
-- 제외: `.output/`, `.harness/`, `instructions/agent.db`, `instructions/agent.db-wal`, `instructions/agent.db-shm`, `instructions/agent.db-journal`. 인증 정보는 추적 파일에 넣지 않는다.
+- 추적: `instructions/`(`instructions/.completed/`와 `instructions/completed.log` 포함), `references/`, `.skills/`, 루트 지침 파일.
+- 제외: `.output/`, `.claude/skills/`, `instructions/agent.db`, `instructions/agent.db-wal`, `instructions/agent.db-shm`, `instructions/agent.db-journal`. 인증 정보는 추적 파일에 넣지 않는다.
 
 ### 스킬
 
-- Claude Code: 각 스킬은 `.skills/<id>/`에서 `.claude/skills/<id>/`로 복사되며, Claude Code는 그 위치에서 스킬을 찾는다. 복사본이 아니라 `.skills/`를 편집한다. 복사본은 다시 생성되며 Git으로 추적하지 않는다.
-- 아직 선택한 스킬이 없다.
+- Claude Code: 각 스킬을 `.skills/<id>/`에서 `.claude/skills/<id>/`로 복사하며, Claude Code는 그 위치에서 스킬을 찾는다. 복사본이 아니라 `.skills/`를 편집하고, 바꿀 때마다 다시 복사한다. 복사본은 Git으로 추적하지 않는다.
+- 아직 프로젝트 스킬이 없다. `~/.claude/skills/`의 사용자 스킬은 개인용이며 이 저장소에 속하지 않는다.
 
 이 지침은 정책을 표현할 뿐이며, 파일 시스템·명령 실행 권한을 그 자체로 강제하지 않는다.
-<!-- agent-harness:end agent-harness -->
