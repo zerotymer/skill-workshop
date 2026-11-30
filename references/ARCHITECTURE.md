@@ -1,0 +1,104 @@
+# Skill Workshop minimum architecture
+
+**Draft 0.1 · 2026-11-30** · Implements [`SPEC.md`](SPEC.md). Korean pair: [`ARCHITECTURE_ko.md`](ARCHITECTURE_ko.md).
+
+Scope: the smallest deployment that satisfies SPEC §9 acceptance criteria 1–14. Optional integrations in SPEC §10 (Gitea, machine translation, worker, Caddy, hooks) are out of scope.
+
+## 1. Topology
+
+```
+ Browser (session)       REST client / CI (JWT)        MCP client (JWT)
+      │                         │                           │
+      ▼                         ▼                           ▼
+┌──────────────────── one Django project (ASGI) ──────────────────────┐
+│ Adapters      web/      api/ (/api, DRF)   mcp/ (/mcp)   oauth/ (/o, /.well-known) │
+│                  └──────────────┬───────────────┘                    │
+│ Application   services: import · freeze · review · publish/rollback  │
+│                         · edition build · visibility · grants        │
+│ Authorization access: visible_*() querysets + can(actor, action, obj) │
+│ Domain        domain/: manifest digest · path rules · link resolution │
+└──────────────────────────────┬───────────────────────────────────────┘
+                               ▼
+              PostgreSQL (metadata, original bytes, audit history)
+```
+
+- Two processes only: Django and PostgreSQL. No Redis, Celery or object storage.
+- Long work such as edition builds runs synchronously inside the request until SPEC §10 BL-02 adds a worker.
+- Adapters stay thin. Web, REST and MCP call the same service functions so permissions and results cannot diverge.
+
+## 2. Modules
+
+| Module | Content | SPEC |
+|---|---|---|
+| `domain/` | Pure Python with no Django imports: manifest v1 and edition v1 digests, path rules (NFC, `..`, case-fold collisions), ZIP expansion limits, relative Markdown link resolution | §2, §3 |
+| `accounts` | User, Workspace, Team, Membership, RoleGrant, GrantEvent; last-Owner protection | §6 |
+| `skills` | Skill, Draft, Blob, PackageRevision, RevisionFile, Approval, ReleaseEvent, VisibilityEvent | §3, §5 |
+| `editions` | Summary (path, locale, review state), ReaderEdition, renderer, static ZIP export | §4 |
+| `access` | `visible_skills(actor)` as the starting point of every query, plus `can()`; the single place that decides 404 vs 403 | §6, §7 |
+| `web`, `api`, `mcp`, `oauth` | Adapters that differ only in authentication and call the same services | §7, §8 |
+
+## 3. Data model essentials
+
+- **Blob:** primary key `sha256`, contents in `bytea`. Upload size limits bound the column.
+- **PackageRevision:** primary key `digest`; an identical tree reuses the row. RevisionFile has a unique `(revision, path)` constraint.
+- **Skill:** holds the `published_revision` pointer. Publish and rollback share one service, in one transaction: `select_for_update`, compare the expected current digest (mismatch → 409), recheck approval and authorization, move the pointer, append a ReleaseEvent.
+- **Approval:** bound to a digest. The candidate's editors are compared with the approver to block self-approval.
+- **ReaderEdition:** one current pointer per `(revision, locale)`, switched only after the full export is built and validated. Earlier editions are retained.
+- **Public visibility:** a field separate from publication, with an audit event on every change.
+
+## 4. Authentication and authorization
+
+- Web: Django session and CSRF. Private responses carry `Cache-Control: private, no-store`.
+- REST and MCP: bearer JWT. The JWT proves identity only; `access` rechecks database grants on every request.
+- Django OAuth Toolkit (DOT) needs these changes from its defaults:
+  - **JWT issuance.** DOT issues opaque tokens by default. Replace `ACCESS_TOKEN_GENERATOR` with an RS256 JWT generator and serve a JWKS endpoint. `kid` is the RFC 7638 thumbprint.
+  - **Audience.** The default `RESOURCE_SERVER_TOKEN_RESOURCE_VALIDATOR` uses prefix matching and accepts tokens without an audience. Replace it with exact matching that rejects tokens without an audience, so `/api` and `/mcp` tokens stay separate.
+  - **Refresh tokens.** `ROTATE_REFRESH_TOKEN` and `REFRESH_TOKEN_REUSE_PROTECTION = True`, plus the RFC 9700 `COMPLIANT_*` settings block.
+  - **Discovery.** The RFC 9728 metadata view and the `WWW-Authenticate` challenge on 401 are custom code.
+
+### Signing key
+
+1. Load the RS256 private key (PEM) from `.env`: `JWT_SIGNING_KEY`, or `JWT_SIGNING_KEY_FILE` pointing to a PEM file.
+2. If neither is set, generate a key on first start and store it at `.keys/jwt-signing.pem` (mode 0600, created atomically with exclusive create so concurrent workers end up sharing one key). Later starts reuse that file and log a warning that the key was generated automatically.
+3. `.env` and `.keys/` are never tracked by Git. Key rotation is documented as a manual procedure: publish old and new keys in JWKS until the old tokens expire.
+
+## 5. REST API
+
+Django REST Framework under `/api`, authenticated with DOT's DRF integration plus the JWT validation above. Views call `services` and `access`; serializers do not contain business rules.
+
+## 6. MCP
+
+Streamable HTTP at `/mcp` with three tools: `search_skills` (permission filter applied before pagination), `get_skill` (digest selection and `SKILL.md`), `read_reference`.
+
+**Provisional:** run Django under ASGI and mount the official MCP Python SDK app at `/mcp`, calling Django services through `sync_to_async`. The final choice is deferred until the SDK's authentication integration has been checked against the JWT validation above. The fallback is a direct JSON-RPC implementation in a Django view.
+
+## 7. Reader editions and export
+
+- Markdown through `markdown-it-py` with raw HTML disabled and an allow-list of link schemes. Internal links are rewritten to relative export paths.
+- Deterministic output: sorted ZIP entries, fixed timestamps and permissions, sorted JSON metadata. The same input always yields the same `edition_digest`.
+- One local CSS file. No JavaScript or CDN.
+
+## 8. Development environment
+
+- `uv`, `pytest` with `pytest-django`, `ruff`, and `docker compose` running PostgreSQL only.
+- Pin `skills-ref` (SPEC §2). Confirm Python and Django/DOT version support when starting.
+- Tests: each SPEC §9 acceptance criterion maps to one integration test. Byte-exact rules such as digests use unit tests with fixed test vectors.
+
+## 9. Milestones (one instruction each)
+
+| Step | Scope | Acceptance criteria |
+|---|---|---|
+| M1 | Project skeleton, dev environment, `domain` digests and path rules, signing key loading | 2, 3 (domain level) |
+| M2 | Import, draft, freeze, publish, rollback, original and ZIP downloads (session) | 2, 3, 6, 7 |
+| M3 | Workspaces, roles, grants, `access`, review and approval | 8, 9, 10 |
+| M4 | Translated summaries, reader editions, static export | 1, 4, 5 |
+| M5 | OAuth and JWT, REST `/api`, public visibility | 11, 13, 14 |
+| M6 | MCP `/mcp`, discovery through PKCE end to end | 12 |
+
+## 10. Decisions
+
+| Topic | Decision | State |
+|---|---|---|
+| REST framework | Django REST Framework | Final |
+| MCP implementation | Official MCP Python SDK mounted under ASGI | Provisional, revisit at M6 |
+| Signing key | `.env` first; otherwise generate once and persist to `.keys/` | Final |

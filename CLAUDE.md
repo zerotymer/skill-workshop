@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project state
 
-Skill Workshop is a service for publishing, versioning, translating and distributing Agent Skills packages. **No application code exists yet**, so there are no build, lint or test commands. The design lives in `references/SPEC.md` (English) and `references/SPEC_ko.md` (Korean). They are a translation pair: change both together. Read the relevant SPEC section before designing or implementing anything.
+Skill Workshop is a service for publishing, versioning, translating and distributing Agent Skills packages. **No application code exists yet**, so there are no build, lint or test commands. The design lives in `references/SPEC.md` (English) and `references/SPEC_ko.md` (Korean). They are a translation pair: change both together. Read the relevant SPEC section before designing or implementing anything. `references/ARCHITECTURE.md` (Korean pair `ARCHITECTURE_ko.md`) records the chosen minimum architecture, module boundaries, milestones and decisions; follow it, and update both files when a decision changes.
 
 Planned stack (SPEC §1, §8): one Django application plus PostgreSQL as the minimum deployment, and Django OAuth Toolkit for the authorization server. Gitea, machine translation, a background worker and a Caddy reverse proxy are optional integrations (SPEC §10 backlog) and must not become baseline requirements.
 
