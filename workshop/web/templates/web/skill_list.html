@@ -3,17 +3,18 @@
 <h1>Skills</h1>
 <table>
   <tr><th>Name</th><th>Workspace</th><th>Current release</th></tr>
-  {% for skill in skills %}
+  {% for skill, current in skills %}
   <tr>
     <td><a href="{% url 'web:skill_detail' skill.name %}">{{ skill.name }}</a></td>
     <td>{{ skill.workspace.slug }}</td>
-    <td>{% if skill.published_revision %}<code>{{ skill.published_revision.digest }}</code>{% else %}—{% endif %}</td>
+    <td>{% if current %}<code>{{ current.digest }}</code>{% if current.is_public %} · public{% endif %}{% else %}—{% endif %}</td>
   </tr>
   {% empty %}
   <tr><td colspan="3">No skills yet.</td></tr>
   {% endfor %}
 </table>
 
+{% if user.is_authenticated %}
 <h2>New skill</h2>
 {% if workspaces %}
 <form method="post" action="{% url 'web:skill_create' %}">{% csrf_token %}
@@ -23,5 +24,6 @@
 </form>
 {% else %}
 <p>You need the Author role on a workspace to create skills. <a href="{% url 'web:workspace_list' %}">Workspaces</a></p>
+{% endif %}
 {% endif %}
 {% endblock %}

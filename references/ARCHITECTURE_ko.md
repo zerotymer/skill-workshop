@@ -67,7 +67,15 @@
 
 ## 5. REST API
 
-`/api` 아래 Django REST Framework. DOT의 DRF 연동과 위 JWT 검증으로 인증한다. 뷰는 `services`와 `access`를 호출하며, 시리얼라이저에 업무 규칙을 두지 않는다.
+`/api` 아래 Django REST Framework. Bearer JWT로만 인증한다(`workshop/api/auth.py`. 세션이나 쿼리 문자열 토큰은 받지 않는다). 뷰는 `services`와 `access`를 호출하며, 시리얼라이저에 업무 규칙을 두지 않는다.
+
+M5에서 구현한 내용:
+- **토큰 발급.** `workshop/oauth/tokens.py`가 DOT의 `ACCESS_TOKEN_GENERATOR`이다. DOT는 RFC 8707 resource를 토큰 생성 뒤 저장할 때에야 확정하므로, 생성기가 직접 확정하고 `{origin}/api`나 `{origin}/mcp` 중 정확히 하나를 요구한다(아니면 `invalid_target`). oauthlib가 refresh 토큰에도 JWT 생성기를 쓰지 않도록 `REFRESH_TOKEN_GENERATOR`를 명시한다. `OIDC_ISS_ENDPOINT`로 인가 응답의 RFC 9207 `iss`를 메타데이터 발급자와 맞춘다. 토큰 엔드포인트는 JSON 오류에 `application/json`이 붙도록 감싼다.
+- **검증.** `workshop/oauth/resource.py`(MCP와 공유)가 RS256 서명, 발급자, 정확한 audience, 만료를 확인한 뒤, 토큰이 아직 저장되어 있는지(그래서 폐기와 refresh 묶음 폐기가 즉시 적용된다), 주체가 활성 사용자인지 확인한다. 토큰은 해시로 저장한다(RFC 9700 토큰 저장).
+- **확인 순서.** 토큰이 없거나 잘못되면 401과 `WWW-Authenticate: Bearer resource_metadata=...`, scope가 없으면 403 `insufficient_scope`, 그다음 정책에서 안 보이면 404, 금지면 403. 익명은 공개 콘텐츠만 읽을 수 있고, 그 밖에는 존재 여부와 관계없이 401이다.
+- **scope.** `skills:read`(읽기), `drafts:write`(가져오기·고정), `reviews:approve`, `releases:publish`(게시·롤백·공개 전환).
+- **서비스 아이덴티티.** `ServiceIdentity` 사용자는 Owner·Reviewer·Maintainer 권한을 갖지 못하고, 그 client credentials 클라이언트는 `reviews:approve`, `releases:publish`를 요청할 수 없다. client credentials 토큰의 `sub`는 클라이언트에 등록된 사용자다. `manage.py create_service_identity`가 사용자, 권한, 클라이언트를 함께 만든다.
+- **공개 전환.** `PackageRevision.is_public`과 추가만 가능한 `VisibilityEvent`. 게시된 적 있는 리비전만 공개할 수 있다. 공개 리비전, 그 파일, 게시된 에디션은 웹과 REST에서 누구에게나 보인다. 릴리스 이력은 호출자가 볼 수 없는 리비전을 빼고, 보이지 않는 이전 다이제스트는 가린다.
 
 ## 6. MCP
 
@@ -112,3 +120,6 @@
 | 스킬 이름 | ASCII `[a-z0-9-]`, 1~64자, `skills-ref` 규칙도 함께 적용 | 확정(M3) |
 | 소유권 | Owner는 접근 관리만 한다. 콘텐츠 작업에는 콘텐츠 역할이 필요하다. Owner는 팀이 아니라 사용자다 | 확정(M3) |
 | 번역 검토 | 두 단계: 요약 내용 승인, 에디션 다이제스트 승인 | 확정(M4) |
+| 토큰 폐기 | 리소스 서버는 토큰이 저장되어 있는지도 확인해 폐기를 즉시 반영한다 | 확정(M5) |
+| 서비스 아이덴티티 | 승인·게시·관리를 못 하는 표시된 사용자. 그 클라이언트에는 게시 scope가 없다 | 확정(M5) |
+| 리디렉트 URI 스킴 | `http`와 `https` 모두 허용. HTTPS 강제는 애플리케이션이 아니라 리버스 프록시 계층(BL-01)의 책임이다. 루프백 포트는 RFC 8252를 따른다 | 확정(M5) |

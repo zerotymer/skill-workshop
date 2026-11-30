@@ -31,6 +31,7 @@ from .models import (
     Review,
     RevisionFile,
     Skill,
+    VisibilityEvent,
 )
 
 
@@ -242,6 +243,21 @@ def publish(actor, skill: Skill, digest: str, expected_current: str | None) -> P
 @transaction.atomic
 def rollback(actor, skill: Skill, digest: str, expected_current: str | None) -> PackageRevision:
     return _move_pointer(actor, skill, digest, expected_current, rollback=True)
+
+
+@transaction.atomic
+def set_public(actor, revision: PackageRevision, public: bool) -> None:
+    """Explicitly release a published revision to everyone, or withdraw it (SPEC §7)."""
+    locked = PackageRevision.objects.select_for_update().get(pk=revision.pk)
+    require(actor, Action.PUBLISH, locked.skill)
+    if public and not locked.skill.release_events.filter(new_digest=locked.digest).exists():
+        raise NotPublishable(f"{locked.digest} has never been published")
+    if locked.is_public == public:
+        return
+    locked.is_public = public
+    locked.save(update_fields=["is_public"])
+    VisibilityEvent.objects.create(revision=locked, public=public, actor=actor)
+    revision.is_public = public
 
 
 def manifest(revision: PackageRevision) -> list[ManifestEntry]:

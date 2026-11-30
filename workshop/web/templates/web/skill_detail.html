@@ -43,7 +43,7 @@
 
 <h2>Revisions</h2>
 <table>
-  <tr><th>Digest</th><th>Frozen</th><th>Review</th><th></th></tr>
+  <tr><th>Digest</th><th>Frozen</th><th>Review</th><th>Visibility</th><th></th></tr>
   {% for row in rows %}{% with r=row.revision %}
   <tr>
     <td><a href="{% url 'web:version_manifest' skill.name r.digest %}"><code>{{ r.digest }}</code></a>
@@ -60,6 +60,15 @@
         {% endif %}
         <form class="inline" method="post" action="{% url 'web:skill_review' skill.name %}">{% csrf_token %}
           <input type="hidden" name="digest" value="{{ r.digest }}"><input type="hidden" name="decision" value="request_changes"><button>Request changes</button></form>
+      {% endif %}
+    </td>
+    <td>
+      {% if r.is_public %}public{% else %}private{% endif %}
+      {% if can.publish and r.digest in published_digests %}
+      <form class="inline" method="post" action="{% url 'web:skill_visibility' skill.name %}">{% csrf_token %}
+        <input type="hidden" name="digest" value="{{ r.digest }}">
+        <input type="hidden" name="public" value="{% if r.is_public %}false{% else %}true{% endif %}">
+        <button>{% if r.is_public %}Withdraw{% else %}Make public{% endif %}</button></form>
       {% endif %}
     </td>
     <td>
@@ -80,7 +89,7 @@
     </td>
   </tr>
   {% endwith %}{% empty %}
-  <tr><td colspan="4">No revisions you can see.</td></tr>
+  <tr><td colspan="5">No revisions you can see.</td></tr>
   {% endfor %}
 </table>
 
@@ -88,7 +97,7 @@
 <table>
   <tr><th>When</th><th>Action</th><th>Actor</th><th>From</th><th>To</th></tr>
   {% for e in events %}
-  <tr><td>{{ e.created_at|date:"Y-m-d H:i:s" }}</td><td>{{ e.action }}</td><td>{{ e.actor.get_username }}</td>
+  <tr><td>{{ e.created_at|date:"Y-m-d H:i:s" }}</td><td>{{ e.action }}</td><td>{{ e.actor|default:"—" }}</td>
       <td><code>{{ e.old_digest|default:"—" }}</code></td><td><code>{{ e.new_digest }}</code></td></tr>
   {% empty %}
   <tr><td colspan="5">Never published.</td></tr>

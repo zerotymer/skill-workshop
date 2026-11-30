@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "skills": {
+    "i-have-adhd": {
+      "source": "Scoundrelwildness456/i-have-adhd",
+      "commit": "ee123cded296e5c9316c82cd50536a08a30b8bc3",
+      "sourceType": "github",
+      "skillPath": "skills/i-have-adhd/SKILL.md",
+      "computedHash": "2729f42c75c6d53cf8b4764451f41150a827f29dcb36f05598081b39c5a085d7"
+    }
+  }
+}

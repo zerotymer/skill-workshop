@@ -15,7 +15,7 @@ from workshop.editions import services
 from workshop.editions.models import Decision, Summary
 from workshop.skills.models import PackageRevision
 
-from .views import private
+from .views import private, readable
 
 # Edition pages: no scripts, only the edition's own stylesheet and images.
 _EDITION_CSP = (
@@ -202,7 +202,7 @@ def edition_publish(request, edigest):
     return _edition_back(edition)
 
 
-@private
+@readable
 @require_GET
 def edition_export(request, edigest):
     edition = policy.get_visible_edition(request.user, edigest)
@@ -213,7 +213,7 @@ def edition_export(request, edigest):
     return response
 
 
-@private
+@readable
 @require_GET
 def edition_file(request, edigest, path):
     edition = policy.get_visible_edition(request.user, edigest)

@@ -29,3 +29,20 @@ class Team(models.Model):
 
     def __str__(self) -> str:
         return f"{self.workspace.slug}/{self.slug}"
+
+
+class ServiceIdentity(models.Model):
+    """Marks a user as a non-human identity (e.g. a Git import or CI client).
+
+    Service identities may hold content roles for importing, but never approve,
+    publish or administer access, whatever their grants say (SPEC §6).
+    """
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="service_identity"
+    )
+    description = models.CharField(max_length=200, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        return self.user.get_username()
