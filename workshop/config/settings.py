@@ -141,6 +141,15 @@ OAUTH_SCOPES = {
 # Scopes a service identity (client credentials) may never hold.
 SERVICE_FORBIDDEN_SCOPES = ("reviews:approve", "releases:publish")
 
+# Default public client: always present, so any account holder can sign in from an MCP
+# or CLI client on their machine (PKCE + loopback redirect) and get a token. Its scopes
+# are limited; the token still carries only the user's own permissions.
+PUBLIC_CLIENT_ID = env("OAUTH_PUBLIC_CLIENT_ID", "skill-workshop")
+PUBLIC_CLIENT_REDIRECT_URIS = env(
+    "OAUTH_PUBLIC_CLIENT_REDIRECT_URIS", "http://127.0.0.1/callback http://localhost/callback"
+).split()
+PUBLIC_CLIENT_SCOPES = tuple(env("OAUTH_PUBLIC_CLIENT_SCOPES", "skills:read").split())
+
 OAUTH2_PROVIDER = {
     "SCOPES": OAUTH_SCOPES,
     "DEFAULT_SCOPES": ["skills:read"],
@@ -159,6 +168,8 @@ OAUTH2_PROVIDER = {
     # http is allowed on purpose: HTTPS is enforced by the reverse proxy layer (SPEC §10
     # BL-01), not by the application, and native clients use http loopback (RFC 8252).
     "ALLOWED_REDIRECT_URI_SCHEMES": ["http", "https"],
+    # Native clients often register http://localhost; give it the RFC 8252 port exemption.
+    "ALLOW_LOCALHOST_LOOPBACK": True,
     # Audiences must match exactly, and tokens without one are rejected.
     "RESOURCE_SERVER_TOKEN_RESOURCE_VALIDATOR": "workshop.oauth.tokens.exact_audience",
     # RFC 9700 behavior and configuration gates.

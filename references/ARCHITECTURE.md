@@ -81,7 +81,12 @@ As built in M5:
 
 Streamable HTTP at `/mcp` with three tools: `search_skills` (permission filter applied before pagination), `get_skill` (digest selection and `SKILL.md`), `read_reference`.
 
-**Provisional:** run Django under ASGI and mount the official MCP Python SDK app at `/mcp`, calling Django services through `sync_to_async`. The final choice is deferred until the SDK's authentication integration has been checked against the JWT validation above. The fallback is a direct JSON-RPC implementation in a Django view.
+**Final (M6):** the official MCP Python SDK (`mcp` 2.3.0, `MCPServer`) serves `/mcp`. `workshop/config/asgi.py` sends `/mcp` to the SDK's Starlette app, the lifespan scope to it as well (it runs the session manager; Django has no lifespan), and everything else to Django. Run with `uvicorn workshop.config.asgi:application`.
+- **Auth.** The SDK's bearer middleware calls `WorkshopTokenVerifier`, which wraps the same `workshop/oauth/resource.py` as REST with the MCP audience. `AuthSettings` requires `skills:read` and checks the token resource. The SDK sends 401 (`invalid_token`, `resource_metadata`) and 403 (`insufficient_scope`); the ASGI wrapper adds `scope="skills:read"` to the 401 challenge as in SPEC §8 step 1.
+- **Every MCP request needs a token.** MCP has no anonymous mode: a client discovers authorization from the 401. Public revisions are still readable over MCP by any signed-in user, even without grants; anonymous public reads are web and REST only.
+- **Any account can get a token.** A default public OAuth client (`settings.PUBLIC_CLIENT_ID`, default `skill-workshop`) always exists: `workshop/oauth/clients.py` creates or updates it after every `migrate`. It uses PKCE, loopback redirects on any port (`127.0.0.1` and `localhost`, RFC 8252) and a consent screen, and may request only `PUBLIC_CLIENT_SCOPES` (default `skills:read`). The token carries the signed-in user's own permissions. `/connect` shows the MCP URL and client ID.
+- **Tools** resolve the token subject to a user on each call and read through `workshop/mcp/queries.py` (sync, via `sync_to_async`), so grants are rechecked per call. MCP offers only revisions that are visible and have been published at least once; missing and invisible give the same tool error. Results are typed Pydantic models, so clients get an output schema and structured content. Binary or files over 1 MiB are refused with a pointer to REST.
+- **Transport.** Stateless Streamable HTTP (no server-side session state, so several workers work). DNS-rebinding protection allows the hosts from `ALLOWED_HOSTS` and `WORKSHOP_ORIGIN`.
 
 ## 7. Reader editions and export
 
@@ -115,7 +120,8 @@ Streamable HTTP at `/mcp` with three tools: `search_skills` (permission filter a
 | Topic | Decision | State |
 |---|---|---|
 | REST framework | Django REST Framework | Final |
-| MCP implementation | Official MCP Python SDK mounted under ASGI | Provisional, revisit at M6 |
+| MCP implementation | Official MCP Python SDK mounted under ASGI | Final (M6) |
+| MCP access | Token holders only; any account can get a read token through the default public client | Final (M6) |
 | Signing key | `.env` first; otherwise generate once and persist to `.keys/` | Final |
 | Skill names | ASCII `[a-z0-9-]`, 1–64 characters, plus the `skills-ref` rules | Final (M3) |
 | Ownership | Owner administers access only; content needs a content role. Owners are users, not teams | Final (M3) |

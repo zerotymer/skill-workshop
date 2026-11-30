@@ -17,6 +17,7 @@ register_converter(DigestConverter, "digest")
 
 app_name = "web"
 urlpatterns = [
+    path("connect", views.connect, name="connect"),
     path("workspaces/", access_views.workspace_list, name="workspace_list"),
     path("workspaces/new", access_views.workspace_create, name="workspace_create"),
     path("workspaces/<slug:slug>/access", access_views.workspace_access, name="workspace_access"),
