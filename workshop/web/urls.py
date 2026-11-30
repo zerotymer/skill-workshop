@@ -1,6 +1,6 @@
 from django.urls import path, register_converter
 
-from . import access_views, views
+from . import access_views, edition_views, views
 
 
 class DigestConverter:
@@ -51,4 +51,37 @@ urlpatterns = [
         views.version_file,
         name="version_file",
     ),
+    path(
+        "skills/<str:name>/versions/<digest:digest>/editions/<str:locale>",
+        edition_views.editor,
+        name="edition_editor",
+    ),
+    path(
+        "skills/<str:name>/versions/<digest:digest>/editions/<str:locale>/summary",
+        edition_views.summary_save,
+        name="summary_save",
+    ),
+    path(
+        "skills/<str:name>/versions/<digest:digest>/editions/<str:locale>/summary-review",
+        edition_views.summary_review,
+        name="summary_review",
+    ),
+    path(
+        "skills/<str:name>/versions/<digest:digest>/editions/<str:locale>/carry-over",
+        edition_views.carry_over,
+        name="summary_carry_over",
+    ),
+    path(
+        "skills/<str:name>/versions/<digest:digest>/editions/<str:locale>/build",
+        edition_views.build,
+        name="edition_build",
+    ),
+    path("editions/<digest:edigest>/review", edition_views.edition_review, name="edition_review"),
+    path(
+        "editions/<digest:edigest>/publish", edition_views.edition_publish, name="edition_publish"
+    ),
+    path(
+        "editions/<digest:edigest>/export.zip", edition_views.edition_export, name="edition_export"
+    ),
+    path("editions/<digest:edigest>/<path:path>", edition_views.edition_file, name="edition_file"),
 ]

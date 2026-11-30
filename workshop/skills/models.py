@@ -113,6 +113,21 @@ class AppendOnlyError(RuntimeError):
     pass
 
 
+class AppendOnlyModel(models.Model):
+    """Rows are created once and never modified or deleted through the model API."""
+
+    class Meta:
+        abstract = True
+
+    def save(self, *args, **kwargs):
+        if self.pk is not None:
+            raise AppendOnlyError(f"{type(self).__name__} rows cannot be modified")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise AppendOnlyError(f"{type(self).__name__} rows cannot be deleted")
+
+
 class ReleaseEvent(models.Model):
     """Append-only audit record of every publication pointer move."""
 

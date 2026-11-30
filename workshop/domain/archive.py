@@ -103,3 +103,39 @@ def split_package_root(files: dict[str, bytes]) -> tuple[str, dict[str, bytes]]:
     if "SKILL.md" not in package:
         raise ArchiveError(f"missing {root}/SKILL.md")
     return root, package
+
+
+# Deterministic archive metadata: the ZIP epoch and plain Unix permissions.
+_ZIP_DATE = (1980, 1, 1, 0, 0, 0)
+_ZIP_FILE_MODE = 0o100644
+_ZIP_DIR_MODE = 0o040755
+
+
+def write_zip(root: str, files: dict[str, bytes]) -> bytes:
+    """Archive `files` under directory `root`, byte-identical for identical input.
+
+    Entries (including parent directories) are sorted by UTF-8 bytes and carry a
+    fixed timestamp and permissions.
+    """
+    directories: set[str] = set()
+    for path in files:
+        segments = path.split("/")
+        directories.update("/".join(segments[:i]) for i in range(1, len(segments)))
+
+    entries: list[tuple[str, bytes | None]] = [(f"{root}/", None)]
+    entries += [(f"{root}/{d}/", None) for d in directories]
+    entries += [(f"{root}/{p}", files[p]) for p in files]
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, content in sorted(entries, key=lambda e: e[0].encode("utf-8")):
+            info = zipfile.ZipInfo(name, date_time=_ZIP_DATE)
+            info.create_system = 3  # Unix, so external_attr carries the mode
+            if content is None:
+                info.external_attr = (_ZIP_DIR_MODE << 16) | 0x10
+                archive.writestr(info, b"")
+            else:
+                info.external_attr = _ZIP_FILE_MODE << 16
+                info.compress_type = zipfile.ZIP_DEFLATED
+                archive.writestr(info, content)
+    return buffer.getvalue()

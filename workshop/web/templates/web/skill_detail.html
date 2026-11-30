@@ -16,6 +16,11 @@
   <a href="{% url 'web:version_manifest' skill.name published.digest %}">manifest</a> ·
   <a href="{% url 'web:version_file' skill.name published.digest 'SKILL.md' %}">SKILL.md</a>
 </p>
+{% for locale, edition in published_editions %}
+<p>Reader edition <code>{{ locale }}</code>:
+  <a href="{% url 'web:edition_file' edition.digest 'index.html' %}">index.html</a> ·
+  <a href="{% url 'web:edition_export' edition.digest %}">export.zip</a></p>
+{% endfor %}
 {% else %}
 <p>Not published.</p>
 {% endif %}
@@ -41,7 +46,8 @@
   <tr><th>Digest</th><th>Frozen</th><th>Review</th><th></th></tr>
   {% for row in rows %}{% with r=row.revision %}
   <tr>
-    <td><a href="{% url 'web:version_manifest' skill.name r.digest %}"><code>{{ r.digest }}</code></a></td>
+    <td><a href="{% url 'web:version_manifest' skill.name r.digest %}"><code>{{ r.digest }}</code></a>
+      {% if can.read_candidate %}{% for locale in locales %} · <a href="{% url 'web:edition_editor' skill.name r.digest locale %}">{{ locale }} edition</a>{% endfor %}{% endif %}</td>
     <td>{{ r.created_at|date:"Y-m-d H:i" }}</td>
     <td>
       {% if row.approved %}approved by {{ row.review.reviewer.get_username }}

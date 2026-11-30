@@ -1,0 +1,87 @@
+{% extends "web/base.html" %}
+{% block title %}{{ skill.name }} · {{ locale }} edition · Skill Workshop{% endblock %}
+{% block content %}
+<p><a href="{% url 'web:skill_detail' skill.name %}">← {{ skill.name }}</a></p>
+<h1>Reader edition <code>{{ locale }}</code></h1>
+<p>Revision <code>{{ revision.digest }}</code></p>
+
+{% if errors %}
+<div class="errors"><strong>Not accepted</strong><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>
+{% endif %}
+
+<h2>Published edition</h2>
+{% if current %}
+<p><a href="{% url 'web:edition_file' current.digest 'index.html' %}">index.html</a> ·
+   <a href="{% url 'web:edition_export' current.digest %}">export.zip</a> · <code>{{ current.digest }}</code></p>
+{% else %}<p>None.</p>{% endif %}
+
+<h2>Summaries</h2>
+<p>Only approved summaries go into an edition. Documents without one show the original with a language label.</p>
+{% if can.edit_translation and earlier %}
+<form method="post" action="{% url 'web:summary_carry_over' skill.name revision.digest locale %}">{% csrf_token %}
+  Copy summaries from <select name="source">{% for r in earlier %}<option value="{{ r.digest }}">{{ r.digest|slice:":19" }}… {{ r.created_at|date:"Y-m-d H:i" }}</option>{% endfor %}</select>
+  <button>Copy as drafts</button> (they need review again)
+</form>
+{% endif %}
+{% for t in targets %}
+<section>
+  <h3><code>{{ t.path }}</code> —
+    {% if t.approved %}approved by {{ t.approved.reviewer.get_username }}
+    {% elif t.stale %}{{ t.latest.get_decision_display|default:"changed since review" }}
+    {% elif t.summary and not t.summary.is_empty %}pending review
+    {% else %}no summary{% endif %}</h3>
+  {% if can.edit_translation %}
+  <form method="post" action="{% url 'web:summary_save' skill.name revision.digest locale %}">{% csrf_token %}
+    <input type="hidden" name="path" value="{{ t.path }}">
+    {% for key, label, value in t.fields %}
+    <p><label>{{ label }}<br><textarea name="{{ key }}" rows="3" cols="80">{{ value }}</textarea></label></p>
+    {% endfor %}
+    <button>Save</button>
+  </form>
+  {% else %}
+    {% for key, label, value in t.fields %}{% if value %}<p><strong>{{ label }}</strong><br>{{ value|linebreaksbr }}</p>{% endif %}{% endfor %}
+  {% endif %}
+  {% if can.review and t.summary and not t.summary.is_empty and not t.approved %}
+    {% if not t.is_contributor %}
+    <form class="inline" method="post" action="{% url 'web:summary_review' skill.name revision.digest locale %}">{% csrf_token %}
+      <input type="hidden" name="path" value="{{ t.path }}"><input type="hidden" name="decision" value="approve"><button>Approve summary</button></form>
+    {% endif %}
+    <form class="inline" method="post" action="{% url 'web:summary_review' skill.name revision.digest locale %}">{% csrf_token %}
+      <input type="hidden" name="path" value="{{ t.path }}"><input type="hidden" name="decision" value="request_changes"><button>Request changes</button></form>
+  {% endif %}
+</section>
+{% endfor %}
+
+<h2>Editions</h2>
+{% if can.edit_translation %}
+<form method="post" action="{% url 'web:edition_build' skill.name revision.digest locale %}">{% csrf_token %}<button>Build edition from approved summaries</button></form>
+{% endif %}
+<table>
+  <tr><th>Edition</th><th>Built</th><th>Review</th><th></th></tr>
+  {% for e in editions %}{% with ed=e.edition %}
+  <tr>
+    <td><a href="{% url 'web:edition_file' ed.digest 'index.html' %}"><code>{{ ed.digest }}</code></a>
+        · <a href="{% url 'web:edition_export' ed.digest %}">zip</a></td>
+    <td>{{ ed.created_at|date:"Y-m-d H:i" }}</td>
+    <td>
+      {% if e.approved %}approved by {{ e.review.reviewer.get_username }}{% elif e.review %}{{ e.review.get_decision_display }}{% else %}pending{% endif %}
+      {% if can.review and not e.approved %}
+        {% if not e.is_contributor %}
+        <form class="inline" method="post" action="{% url 'web:edition_review' ed.digest %}">{% csrf_token %}<input type="hidden" name="decision" value="approve"><button>Approve</button></form>
+        {% endif %}
+        <form class="inline" method="post" action="{% url 'web:edition_review' ed.digest %}">{% csrf_token %}<input type="hidden" name="decision" value="request_changes"><button>Request changes</button></form>
+      {% endif %}
+    </td>
+    <td>
+      {% if e.is_current %}current
+      {% elif can.publish and e.approved %}
+      <form class="inline" method="post" action="{% url 'web:edition_publish' ed.digest %}">{% csrf_token %}
+        <input type="hidden" name="expected_current" value="{{ current.digest|default:'' }}"><button>Publish</button></form>
+      {% endif %}
+    </td>
+  </tr>
+  {% endwith %}{% empty %}
+  <tr><td colspan="4">No editions built.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

@@ -24,6 +24,7 @@ class Action(StrEnum):
     READ = "read"  # published revisions, packages, files
     READ_CANDIDATE = "read_candidate"  # drafts and unpublished frozen revisions
     IMPORT = "import"
+    EDIT_TRANSLATION = "edit_translation"  # summaries and building reader editions
     FREEZE = "freeze"  # submit for review
     REVIEW = "review"
     PUBLISH = "publish"  # publish an approved revision or roll back
@@ -35,6 +36,7 @@ ALLOWED_ROLES: dict[Action, frozenset[str]] = {
     Action.READ: CONTENT_ROLES,
     Action.READ_CANDIDATE: frozenset({Role.AUTHOR, Role.REVIEWER, Role.MAINTAINER}),
     Action.IMPORT: frozenset({Role.AUTHOR}),
+    Action.EDIT_TRANSLATION: frozenset({Role.AUTHOR}),
     Action.FREEZE: frozenset({Role.AUTHOR}),
     Action.REVIEW: frozenset({Role.REVIEWER}),
     Action.PUBLISH: frozenset({Role.MAINTAINER}),
@@ -135,6 +137,30 @@ def get_visible_revision(actor, skill: Skill, digest: str) -> PackageRevision:
         return visible_revisions(actor, skill).get(digest=digest)
     except PackageRevision.DoesNotExist as exc:
         raise NotVisible(digest) from exc
+
+
+def get_visible_edition(actor, digest: str):
+    """Resolve an edition through its skill and publication state (SPEC §6).
+
+    Candidate viewers see every edition of a visible revision; readers only
+    editions that were published for a revision they can see.
+    """
+    from workshop.editions.models import ReaderEdition
+
+    try:
+        edition = ReaderEdition.objects.select_related("revision__skill").get(digest=digest)
+    except ReaderEdition.DoesNotExist as exc:
+        raise NotVisible(digest) from exc
+    skill = edition.revision.skill
+    if not visible_skills(actor).filter(pk=skill.pk).exists():
+        raise NotVisible(digest)
+    if not visible_revisions(actor, skill).filter(pk=edition.revision_id).exists():
+        raise NotVisible(digest)
+    if can(actor, Action.READ_CANDIDATE, skill):
+        return edition
+    if edition.revision.edition_events.filter(new_digest=digest).exists():
+        return edition
+    raise NotVisible(digest)
 
 
 def visible_workspaces(actor) -> QuerySet[Workspace]:

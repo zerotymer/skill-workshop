@@ -13,6 +13,7 @@ from django.views.decorators.http import require_GET, require_POST
 from workshop.access import policy
 from workshop.access.policy import Action, Forbidden, NotVisible
 from workshop.domain.package import validate_skill_name
+from workshop.editions import services as edition_services
 from workshop.skills import services
 from workshop.skills.models import Review, Skill
 
@@ -55,7 +56,15 @@ def _detail(request, skill, *, errors=(), status=200):
             }
         )
     published = skill.published_revision
+    published_editions = []
+    if published is not None:
+        for locale in settings.READER_LOCALES:
+            edition = edition_services.current_edition(published, locale)
+            if edition is not None:
+                published_editions.append((locale, edition))
     context = {
+        "published_editions": published_editions,
+        "locales": settings.READER_LOCALES,
         "skill": skill,
         "can": perms,
         "published": published,
