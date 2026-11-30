@@ -33,6 +33,11 @@ urlpatterns = [
     path("skills/", views.skill_list, name="skill_list"),
     path("skills/new", views.skill_create, name="skill_create"),
     path("skills/<str:name>", views.skill_detail, name="skill_detail"),
+    path(
+        "skills/<str:name>/.well-known/agent-skills/index.json",
+        views.skill_discovery_index,
+        name="skill_discovery_index",
+    ),
     path("skills/<str:name>/import", views.skill_import, name="skill_import"),
     path("skills/<str:name>/freeze", views.skill_freeze, name="skill_freeze"),
     path("skills/<str:name>/publish", views.skill_publish, name="skill_publish"),
@@ -48,6 +53,11 @@ urlpatterns = [
         "skills/<str:name>/versions/<digest:digest>/package.zip",
         views.version_package,
         name="version_package",
+    ),
+    path(
+        "skills/<str:name>/versions/<digest:digest>/skill.zip",
+        views.version_skill_zip,
+        name="version_skill_zip",
     ),
     path(
         "skills/<str:name>/versions/<digest:digest>/files/<path:path>",

@@ -97,6 +97,35 @@ class PackageRevision(models.Model):
         return f"{self.skill.name}@{self.digest}"
 
 
+class PackageArchive(models.Model):
+    """A ZIP of a revision, built once and then served byte for byte.
+
+    `package` is the SPEC §5 `package.zip` with the skill name as root directory.
+    `flat` has `SKILL.md` at the archive root, the layout the `skills` CLI requires for
+    well-known `archive` entries (SPEC §10 BL-05); the discovery index publishes the
+    SHA-256 of these exact bytes, so storing them keeps index and download in step.
+    """
+
+    class Layout(models.TextChoices):
+        PACKAGE = "package"
+        FLAT = "flat"
+
+    revision = models.ForeignKey(
+        "PackageRevision", on_delete=models.PROTECT, related_name="archives"
+    )
+    layout = models.CharField(max_length=16, choices=Layout.choices)
+    blob = models.ForeignKey(Blob, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["revision", "layout"], name="unique_archive_layout"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.revision.digest} {self.layout} → {self.blob_id}"
+
+
 class RevisionFile(models.Model):
     revision = models.ForeignKey(PackageRevision, on_delete=models.PROTECT, related_name="files")
     path = models.CharField(max_length=1024)

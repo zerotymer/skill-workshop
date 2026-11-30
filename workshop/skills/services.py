@@ -9,7 +9,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from django.conf import settings
-from django.db import transaction
+from django.db import IntegrityError, transaction
+from skills_ref.errors import ParseError
+from skills_ref.parser import parse_frontmatter
 
 from workshop.access.policy import Action, Forbidden, require
 from workshop.domain.archive import (
@@ -26,6 +28,7 @@ from .models import (
     Blob,
     Draft,
     DraftFile,
+    PackageArchive,
     PackageRevision,
     ReleaseEvent,
     Review,
@@ -266,6 +269,65 @@ def manifest(revision: PackageRevision) -> list[ManifestEntry]:
     return sorted(entries, key=lambda e: e.path.encode("utf-8"))
 
 
+def package_archive(revision: PackageRevision, layout: str = PackageArchive.Layout.PACKAGE) -> Blob:
+    """The stored archive of a revision in `layout`, built on first use.
+
+    Downloads and the discovery index read the same blob, so a published SHA-256
+    always matches the bytes served.
+    """
+    existing = (
+        PackageArchive.objects.select_related("blob")
+        .filter(revision=revision, layout=layout)
+        .first()
+    )
+    if existing is not None:
+        return existing.blob
+    root = revision.skill.name if layout == PackageArchive.Layout.PACKAGE else None
+    blob = _store_blob(write_zip(root, revision_files(revision)))
+    try:
+        with transaction.atomic():
+            PackageArchive.objects.create(revision=revision, layout=layout, blob=blob)
+    except IntegrityError:  # a concurrent request stored it first
+        stored = PackageArchive.objects.select_related("blob")
+        return stored.get(revision=revision, layout=layout).blob
+    return blob
+
+
 def package_zip(revision: PackageRevision) -> bytes:
     """Installable archive with the skill name as root directory, byte-identical per revision."""
-    return write_zip(revision.skill.name, revision_files(revision))
+    return bytes(package_archive(revision).content)
+
+
+def flat_zip(revision: PackageRevision) -> bytes:
+    """Archive with SKILL.md at its root, for `npx skills` discovery (SPEC §10 BL-05)."""
+    return bytes(package_archive(revision, PackageArchive.Layout.FLAT).content)
+
+
+# Default limits of the `skills` CLI (SPEC §10 BL-05).
+CLI_MAX_DOWNLOAD_BYTES = 10 * 1024 * 1024
+CLI_MAX_EXTRACT_BYTES = 25 * 1024 * 1024
+CLI_MAX_FILES = 1000
+
+
+def cli_limit_warnings(revision: PackageRevision) -> list[str]:
+    """Reasons `npx skills` would refuse this revision with its default limits."""
+    archive = package_archive(revision, PackageArchive.Layout.FLAT)  # what the CLI downloads
+    sizes = list(revision.files.values_list("blob__size", flat=True))
+    warnings = []
+    if archive.size > CLI_MAX_DOWNLOAD_BYTES:
+        warnings.append(f"archive is {archive.size} bytes; the CLI downloads at most 10 MiB")
+    if sum(sizes) > CLI_MAX_EXTRACT_BYTES:
+        warnings.append(f"unpacked size is {sum(sizes)} bytes; the CLI extracts at most 25 MiB")
+    if len(sizes) > CLI_MAX_FILES:
+        warnings.append(f"{len(sizes)} files; the CLI extracts at most {CLI_MAX_FILES}")
+    return warnings
+
+
+def skill_description(revision: PackageRevision) -> str:
+    """The `description` from the revision's SKILL.md frontmatter, or an empty string."""
+    row = revision.files.select_related("blob").filter(path="SKILL.md").first()
+    try:
+        metadata, _ = parse_frontmatter(bytes(row.blob.content).decode("utf-8") if row else "")
+    except ParseError, UnicodeDecodeError:
+        return ""
+    return str(metadata.get("description", ""))
