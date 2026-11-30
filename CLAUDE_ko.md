@@ -27,7 +27,8 @@ Python 3.14를 `uv`로 관리한다. 먼저 `.env.example`을 `.env`로 복사�
 
 - `docker compose up -d --wait`: 개발용 PostgreSQL을 띄운다(`compose.yaml`의 유일한 서비스).
 - `uv run python manage.py migrate`, `uv run python manage.py check`
-- `uv run uvicorn workshop.config.asgi:application`: 앱 실행. `/mcp`가 필요하면 `runserver`가 아니라 이것을 쓴다(ASGI 진입점이 `/mcp`를 MCP SDK 앱으로 보낸다).
+- `uv run uvicorn --no-proxy-headers workshop.config.asgi:application`: 앱 실행. `/mcp`가 필요하면 `runserver`가 아니라 이것을 쓴다(ASGI 진입점이 `/mcp`를 MCP SDK 앱으로 보낸다). `--no-proxy-headers`는 유지한다. 전달 헤더는 `workshop/config/asgi.py`에서 `TRUSTED_PROXIES`로만 신뢰한다.
+- Caddy 뒤에서(BL-01): `deploy/Caddyfile`을 참고한다. `WORKSHOP_ORIGIN`은 외부 https origin, `TRUSTED_PROXIES`는 Caddy 주소로 설정한다. `/healthz`는 앱이 보는 scheme을 알려 준다. `-m proxy` 테스트는 실제 Caddy와 uvicorn을 띄우며, `caddy`가 없으면 건너뛴다.
 - `uv run pytest`: 전체 테스트(통합 테스트는 compose PostgreSQL이 떠 있어야 한다). 단일 테스트: `uv run pytest tests/domain/test_digest.py::test_digests_match_fixed_vectors`.
 - `uv run ruff check`, `uv run ruff format`
 - 브라우저 테스트(`-m browser`, Playwright Chromium)는 `uv run playwright install chromium`을 한 번 실행하기 전까지 건너뛴다. 스크린샷은 `.output/browser/`에 저장된다. 스크린샷에서 한국어가 제대로 보이려면 호스트에 CJK 글꼴(예: `fonts-noto-cjk`)이 필요하지만, 검증 자체는 글꼴과 무관하다.

@@ -293,3 +293,13 @@ def connect(request):
             "scopes": settings.PUBLIC_CLIENT_SCOPES,
         },
     )
+
+
+@require_GET
+def healthz(request):
+    """Liveness for the proxy, and the scheme the app sees (https behind a trusted proxy)."""
+    response = HttpResponse(
+        json.dumps({"status": "ok", "scheme": request.scheme}), content_type="application/json"
+    )
+    response["Cache-Control"] = "no-store"
+    return response

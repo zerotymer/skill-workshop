@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
@@ -130,6 +131,16 @@ READER_LOCALES = [loc.strip() for loc in env("READER_LOCALES", "ko").split(",") 
 WORKSHOP_ORIGIN = env("WORKSHOP_ORIGIN", "http://localhost:8000").rstrip("/")
 OAUTH_ISSUER = WORKSHOP_ORIGIN
 API_RESOURCE = f"{WORKSHOP_ORIGIN}/api"
+
+# Reverse proxy (SPEC §10 BL-01). The external origin is explicit; X-Forwarded-Proto and
+# X-Forwarded-For are honoured only from these direct peers (IPs or CIDRs, comma-separated).
+# Empty trusts nobody. X-Forwarded-Host is never used. HTTPS is enforced by the proxy.
+TRUSTED_PROXIES = [p.strip() for p in env("TRUSTED_PROXIES", "").split(",") if p.strip()]
+_ORIGIN = urlsplit(WORKSHOP_ORIGIN)
+if _ORIGIN.hostname and _ORIGIN.hostname not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(_ORIGIN.hostname)
+CSRF_TRUSTED_ORIGINS = [WORKSHOP_ORIGIN]
+SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = _ORIGIN.scheme == "https"
 MCP_RESOURCE = f"{WORKSHOP_ORIGIN}/mcp"
 OAUTH_RESOURCES = (API_RESOURCE, MCP_RESOURCE)
 OAUTH_SCOPES = {

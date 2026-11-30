@@ -1,7 +1,9 @@
 """ASGI entry point: /mcp goes to the MCP SDK app, everything else to Django.
 
 The lifespan scope goes to the MCP app only (Django does not handle lifespan); it
-starts the SDK's session manager. Run with e.g. `uvicorn workshop.config.asgi:application`.
+starts the SDK's session manager. Forwarded headers are applied once, here, and only
+from `settings.TRUSTED_PROXIES` (SPEC §10 BL-01). Run the server with its own proxy
+handling off, e.g. `uvicorn --no-proxy-headers workshop.config.asgi:application`.
 """
 
 import os
@@ -12,11 +14,22 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "workshop.config.settings")
 
 django_application = get_asgi_application()  # sets up Django before the MCP imports
 
+from django.conf import settings  # noqa: E402
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware  # noqa: E402
+
 from workshop.mcp.server import create_app  # noqa: E402
 
 
-def build(mcp_app=None):
+def trust_proxies(app, trusted: list[str]):
+    """Honour X-Forwarded-Proto/For only from the designated proxies; nobody if empty."""
+    if not trusted:
+        return app
+    return ProxyHeadersMiddleware(app, trusted_hosts=trusted)
+
+
+def build(mcp_app=None, trusted_proxies: list[str] | None = None):
     mcp_app = mcp_app or create_app()
+    trusted = settings.TRUSTED_PROXIES if trusted_proxies is None else trusted_proxies
 
     async def application(scope, receive, send):
         if scope["type"] == "lifespan":
@@ -28,7 +41,7 @@ def build(mcp_app=None):
             return
         await django_application(scope, receive, send)
 
-    return application
+    return trust_proxies(application, trusted)
 
 
 async def scope_with_challenge_scope(app, scope, receive, send):
