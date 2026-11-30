@@ -1,0 +1,24 @@
+{% extends "web/base.html" %}
+{% block title %}Hook compatibility · Skill Workshop{% endblock %}
+{% block content %}
+<h1>Hook adapter compatibility</h1>
+<p>Each direction is enabled separately on this server:
+outbound (Workshop → integrations) is <strong>{{ outbound_enabled|yesno:"enabled,disabled" }}</strong>,
+inbound (agents → Workshop) is <strong>{{ inbound_enabled|yesno:"enabled,disabled" }}</strong>.
+Every payload carries the common envelope: <code>event_id</code>, <code>event_type</code>,
+<code>schema_version</code>, <code>occurred_at</code>, <code>workspace_id</code>, <code>skill_id</code>,
+<code>package_digest</code>. Consumers deduplicate by source and <code>event_id</code>.</p>
+<table>
+  <tr><th>Adapter</th><th>Direction</th><th>Events</th><th>Schema</th><th>Required permission</th>{% for key, _ in observations %}<th>{{ key }}</th>{% endfor %}<th>Template</th></tr>
+  {% for a in adapters %}
+  <tr><td>{{ a.name }} <code>{{ a.id }}</code></td><td>{{ a.direction }}</td>
+      <td>{% for e in a.events %}<code>{{ e }}</code>{% if not forloop.last %}<br>{% endif %}{% endfor %}</td>
+      <td>v{{ a.schema_version }}</td><td>{{ a.permission }}</td>
+      {% for key, _ in observations %}<td>{% if a.direction == "outbound" %}—{% elif key in a.observations %}yes{% else %}unavailable{% endif %}</td>{% endfor %}
+      <td><code>{{ a.template }}</code></td></tr>
+  {% endfor %}
+</table>
+<h2>Observations</h2>
+<ul>{% for key, text in observations %}<li><code>{{ key }}</code>: {{ text }}</li>{% endfor %}</ul>
+<p class="meta">Agent reports never include prompt text, file contents or credentials; unknown fields are rejected.</p>
+{% endblock %}

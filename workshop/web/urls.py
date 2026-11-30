@@ -23,7 +23,14 @@ urlpatterns = [
     path("workspaces/new", access_views.workspace_create, name="workspace_create"),
     path("workspaces/<slug:slug>/access", access_views.workspace_access, name="workspace_access"),
     path("workspaces/<slug:slug>/grants/add", access_views.grant_add, name="grant_add"),
+    path("hooks/compatibility", hook_views.hook_compatibility, name="hook_compatibility"),
     path("workspaces/<slug:slug>/hooks", hook_views.hooks_list, name="hooks_list"),
+    path(
+        "workspaces/<slug:slug>/hooks/<int:pk>/replay", hook_views.hook_replay, name="hook_replay"
+    ),
+    path(
+        "workspaces/<slug:slug>/hooks/<int:pk>/rotate", hook_views.hook_rotate, name="hook_rotate"
+    ),
     path("workspaces/<slug:slug>/hooks/new", hook_views.hook_create, name="hook_create"),
     path("workspaces/<slug:slug>/hooks/<int:pk>", hook_views.hook_detail, name="hook_detail"),
     path(

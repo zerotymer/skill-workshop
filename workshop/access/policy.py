@@ -65,6 +65,11 @@ def _active(actor) -> bool:
     return bool(actor is not None and actor.is_authenticated and actor.is_active)
 
 
+def is_service(actor) -> bool:
+    """True for non-human identities (Git import, CI, agent adapters)."""
+    return _active(actor) and _is_service(actor)
+
+
 def _is_service(actor) -> bool:
     from workshop.accounts.models import ServiceIdentity
 

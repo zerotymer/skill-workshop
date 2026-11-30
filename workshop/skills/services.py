@@ -227,13 +227,17 @@ def _move_pointer(actor, skill: Skill, digest: str, expected: str | None, rollba
         raise NotApproved(f"{digest} has no valid approval")
     locked.published_revision = target
     locked.save(update_fields=["published_revision"])
-    ReleaseEvent.objects.create(
+    event = ReleaseEvent.objects.create(
         skill=locked,
         action=ReleaseEvent.Action.ROLLBACK if rollback else ReleaseEvent.Action.PUBLISH,
         old_digest=current or "",
         new_digest=digest,
         actor=actor,
     )
+    # Outbox rows and delivery jobs commit or roll back with the release (BL-04).
+    from workshop.hooks.delivery import record_release
+
+    record_release(event)
     skill.published_revision = target
     return target
 

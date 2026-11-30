@@ -1,0 +1,13 @@
+{
+  "event_id": "6c0f7f0a-5d1e-5b4a-9a8e-2f9f6d1c3b2a",
+  "event_type": "skill.invoked",
+  "schema_version": "1",
+  "occurred_at": "2026-11-30T12:00:00+00:00",
+  "workspace_id": 1,
+  "skill_id": 1,
+  "package_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "data": {
+    "client": "claude-code",
+    "observations": { "outcome": "success", "subagent": false, "duration_ms": 42 }
+  }
+}

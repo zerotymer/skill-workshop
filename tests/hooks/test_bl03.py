@@ -247,7 +247,7 @@ def test_activation_rechecks_the_destination_allow_list(people, workspace, skill
 
 def test_secret_is_shown_once(people, workspace, skill):
     response = create(people, workspace, skill)
-    secret = HookSubscription.objects.get().secret.value
+    secret = HookSubscription.objects.get().secrets.get().value
     assert secret in response.content.decode()
     detail = browser(people["author"]).get(
         url("hook_detail", workspace, HookSubscription.objects.get().pk)

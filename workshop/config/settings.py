@@ -150,6 +150,7 @@ OAUTH_SCOPES = {
     "drafts:write": "Import drafts and submit them for review",
     "reviews:approve": "Approve or request changes on candidates",
     "releases:publish": "Publish, roll back and change public visibility",
+    "events:write": "Report agent observations such as skill.invoked (service identities)",
 }
 # Scopes a service identity (client credentials) may never hold.
 SERVICE_FORBIDDEN_SCOPES = ("reviews:approve", "releases:publish")
@@ -216,3 +217,10 @@ SILENCED_SYSTEM_CHECKS = ["oauth2_provider.W008"]
 HOOK_ALLOWED_DESTINATIONS = [
     o.strip().rstrip("/") for o in env("HOOK_ALLOWED_DESTINATIONS", "").split(",") if o.strip()
 ]
+# Each hook direction is enabled on its own (SPEC §10 BL-04); both are off by default.
+HOOK_OUTBOUND_ENABLED = env_bool("HOOK_OUTBOUND_ENABLED", False)  # Workshop -> integrations
+HOOK_INBOUND_ENABLED = env_bool("HOOK_INBOUND_ENABLED", False)  # agents -> Workshop
+HOOK_DELIVERY_MAX_ATTEMPTS = int(env("HOOK_DELIVERY_MAX_ATTEMPTS", "5"))
+HOOK_DELIVERY_BACKOFF_SECONDS = float(env("HOOK_DELIVERY_BACKOFF_SECONDS", "30"))
+# After a secret rotation the previous secret keeps signing for this long.
+HOOK_SECRET_ROTATION_GRACE_SECONDS = int(env("HOOK_SECRET_ROTATION_GRACE_SECONDS", "86400"))

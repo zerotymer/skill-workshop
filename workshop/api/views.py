@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 
 from workshop.access import policy
 from workshop.editions import services as edition_services
+from workshop.hooks import observations
 from workshop.skills import services
 from workshop.skills.models import Review
 
@@ -74,8 +75,10 @@ class SkillDetail(APIView):
                     editions.append({"locale": locale, "digest": edition.digest})
         return Response(
             {
+                "id": skill.pk,
                 "name": skill.name,
                 "workspace": skill.workspace.slug,
+                "workspace_id": skill.workspace_id,
                 "current_release": current.digest if current else None,
                 "locales": settings.READER_LOCALES,
                 "editions": editions,
@@ -206,3 +209,14 @@ class Visibility(APIView):
             raise ValidationError({"public": "true or false"})
         services.set_public(request.user, revision, public)
         return Response({"digest": digest, "public": public})
+
+
+class Events(APIView):
+    """Agent observations such as `skill.invoked` (SPEC §10 BL-04), from service identities."""
+
+    required_scope = "events:write"
+
+    def post(self, request):
+        observation, created = observations.record(request.user, request.data)
+        body = {**observations.as_json(observation), "duplicate": not created}
+        return Response(body, status=201 if created else 200)

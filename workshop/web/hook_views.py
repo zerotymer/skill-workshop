@@ -1,4 +1,4 @@
-"""Hook authoring pages (SPEC §10 BL-03). Delivery is BL-04."""
+"""Hook pages: authoring (BL-03), deliveries, replay, rotation and compatibility (BL-04)."""
 
 import json
 
@@ -9,7 +9,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from workshop.access import policy
 from workshop.access.policy import Action, NotVisible
-from workshop.hooks import events, services
+from workshop.hooks import adapters, delivery, events, services
 from workshop.hooks.models import HookReview
 
 from .views import private
@@ -85,7 +85,9 @@ def hook_create(request, slug):
     return _detail_page(request, subscription, secret=secret, status=201)
 
 
-def _detail_page(request, subscription, *, secret=None, dry=None, errors=(), status=200):
+def _detail_page(
+    request, subscription, *, secret=None, rotated=False, dry=None, errors=(), status=200
+):
     user = request.user
     scope = (subscription.workspace, subscription.skill)
     versions = []
@@ -108,6 +110,10 @@ def _detail_page(request, subscription, *, secret=None, dry=None, errors=(), sta
             "versions": versions,
             "latest": latest,
             "secret": secret,
+            "rotated": rotated,
+            "secret_count": len(delivery.active_secrets(subscription)),
+            "outbound_enabled": settings.HOOK_OUTBOUND_ENABLED,
+            "deliveries": subscription.deliveries.select_related("version")[:50],
             "dry": json.dumps(dry, indent=2, ensure_ascii=False) if dry else None,
             "dry_errors": dry["errors"] if dry else [],
             "errors": errors,
@@ -198,3 +204,40 @@ def hook_activate(request, slug, pk):
 def hook_disable(request, slug, pk):
     services.disable(request.user, _subscription(request, slug, pk))
     return redirect("web:hook_detail", slug=slug, pk=pk)
+
+
+@private
+@require_POST
+def hook_replay(request, slug, pk):
+    subscription = _subscription(request, slug, pk)
+    row = subscription.deliveries.filter(pk=request.POST.get("delivery") or 0).first()
+    if row is None:
+        raise NotVisible(request.POST.get("delivery"))
+    try:
+        delivery.replay(request.user, row)
+    except services.HookInvalid as exc:
+        return _detail_page(request, subscription, errors=exc.errors, status=400)
+    return redirect("web:hook_detail", slug=slug, pk=pk)
+
+
+@private
+@require_POST
+def hook_rotate(request, slug, pk):
+    subscription = _subscription(request, slug, pk)
+    secret = delivery.rotate_secret(request.user, subscription)
+    # The new secret is shown in this response only.
+    return _detail_page(request, subscription, secret=secret, rotated=True)
+
+
+@require_GET
+def hook_compatibility(request):
+    return render(
+        request,
+        "web/hook_compatibility.html",
+        {
+            "adapters": adapters.ADAPTERS.values(),
+            "observations": adapters.OBSERVATIONS.items(),
+            "outbound_enabled": settings.HOOK_OUTBOUND_ENABLED,
+            "inbound_enabled": settings.HOOK_INBOUND_ENABLED,
+        },
+    )

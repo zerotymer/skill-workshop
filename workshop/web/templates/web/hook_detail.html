@@ -7,16 +7,21 @@
   {% if subscription.active_version %}active: v{{ subscription.active_version.number }}{% else %}disabled{% endif %}</p>
 
 {% if secret %}
-<div class="errors"><strong>Signing secret (shown once):</strong> <code>{{ secret }}</code><br>
+<div class="errors"><strong>{% if rotated %}New signing secret{% else %}Signing secret{% endif %} (shown once):</strong> <code>{{ secret }}</code><br>
 Give it to the receiving system to verify <code>Workshop-Signature</code>. It is not shown again.</div>
 {% endif %}
 {% if errors %}
 <div class="errors"><strong>Not accepted</strong><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>
 {% endif %}
 
-{% if can_activate and subscription.active_version %}
-<form method="post" action="{% url 'web:hook_disable' subscription.workspace.slug subscription.pk %}">{% csrf_token %}<button>Disable</button></form>
+{% if can_activate %}
+{% if subscription.active_version %}
+<form class="inline" method="post" action="{% url 'web:hook_disable' subscription.workspace.slug subscription.pk %}">{% csrf_token %}<button>Disable</button></form>
 {% endif %}
+<form class="inline" method="post" action="{% url 'web:hook_rotate' subscription.workspace.slug subscription.pk %}">{% csrf_token %}<button>Rotate secret</button></form>
+<p class="meta">{{ secret_count }} signing secret(s) in use; after a rotation the previous one keeps signing for the grace period.</p>
+{% endif %}
+{% if not outbound_enabled %}<p class="meta">Outbound hooks are disabled on this server: nothing is sent.</p>{% endif %}
 
 <h2>Versions</h2>
 <table>
@@ -61,6 +66,19 @@ Give it to the receiving system to verify <code>Workshop-Signature</code>. It is
   <input name="url" placeholder="https://..." size="50"> <button>Dry run</button>
 </form>
 {% endif %}
+
+<h2>Deliveries</h2>
+<table>
+  <tr><th>Created</th><th>Event</th><th>Event ID</th><th>Version</th><th>Status</th><th>Attempts</th><th>Last result</th><th></th></tr>
+  {% for d in deliveries %}
+  <tr><td>{{ d.created_at|date:"Y-m-d H:i:s" }}</td><td>{{ d.event_type }}</td><td><code>{{ d.event_id }}</code></td>
+      <td>v{{ d.version.number }}</td><td>{{ d.status }}</td><td>{{ d.attempts }}</td>
+      <td>{% if d.last_status_code %}HTTP {{ d.last_status_code }} {% endif %}{{ d.last_error }}</td>
+      <td>{% if can_activate and d.status != "pending" %}<form class="inline" method="post" action="{% url 'web:hook_replay' subscription.workspace.slug subscription.pk %}">{% csrf_token %}<input type="hidden" name="delivery" value="{{ d.pk }}"><button>Replay</button></form>{% endif %}</td></tr>
+  {% empty %}
+  <tr><td colspan="8">No deliveries yet.</td></tr>
+  {% endfor %}
+</table>
 
 <h2>Audit</h2>
 <table>

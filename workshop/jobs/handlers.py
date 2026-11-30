@@ -15,15 +15,25 @@ class PermanentFailure(Exception):
 
 
 HANDLERS: dict[str, Callable[[Job], dict]] = {}
+# Seconds to wait before retry n is `backoff * n`; a callable is read at retry time.
+BACKOFF: dict[str, float | Callable[[], float]] = {}
+DEFAULT_BACKOFF_SECONDS = 5.0
 NOOP_MAX_SECONDS = 300
 
 
-def handler(kind: str):
+def handler(kind: str, *, backoff: float | Callable[[], float] | None = None):
     def register(function: Callable[[Job], dict]):
         HANDLERS[kind] = function
+        if backoff is not None:
+            BACKOFF[kind] = backoff
         return function
 
     return register
+
+
+def backoff_seconds(kind: str) -> float:
+    value = BACKOFF.get(kind, DEFAULT_BACKOFF_SECONDS)
+    return float(value() if callable(value) else value)
 
 
 @handler("noop")
@@ -39,6 +49,19 @@ def edition_build(job: Job) -> dict:
     from workshop.editions.services import run_build_job
 
     return run_build_job(job)
+
+
+def _hook_backoff() -> float:
+    from django.conf import settings
+
+    return settings.HOOK_DELIVERY_BACKOFF_SECONDS
+
+
+@handler("hook.deliver", backoff=_hook_backoff)
+def hook_deliver(job: Job) -> dict:
+    from workshop.hooks.delivery import deliver
+
+    return deliver(job)
 
 
 def run(job: Job) -> dict:
