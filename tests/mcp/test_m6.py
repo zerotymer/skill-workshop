@@ -392,6 +392,28 @@ async def test_reader_sees_published_only(world, tokens):
         assert "not text" in binary["error"]
 
 
+async def test_rollback_resolves_to_the_restored_revision(world, tokens, people):
+    """Criterion 7 over MCP: the default revision follows the release pointer."""
+
+    def publish_then_roll_back():
+        skill = world["skill"]
+        candidate = skill.revisions.get(digest=world["candidate"])
+        services.review(people["reviewer"], candidate, Review.Decision.APPROVE)
+        services.publish(people["maintainer"], skill, world["candidate"], world["published"])
+        return skill
+
+    async with asgi_app() as app, mcp(app, tokens["reader"]) as session:
+        skill = await sync_to_async(publish_then_roll_back)()
+        assert (await call(session, "get_skill", name=NAME))["digest"] == world["candidate"]
+        await sync_to_async(services.rollback)(
+            people["maintainer"], skill, world["published"], world["candidate"]
+        )
+        restored = await call(session, "get_skill", name=NAME)
+        assert restored["digest"] == world["published"]
+        found = await call(session, "search_skills")
+        assert found["skills"][0]["digest"] == world["published"]
+
+
 async def test_outsider_sees_nothing_until_public(world, tokens, people):
     async with asgi_app() as app, mcp(app, tokens["outsider"]) as session:
         assert (await call(session, "search_skills"))["total"] == 0
@@ -412,6 +434,22 @@ async def test_outsider_sees_nothing_until_public(world, tokens, people):
             path="references/guide.md",
         )
         assert reference["content"].startswith("# Guide")
+
+        # Withdrawal closes the same pinned reference on the next call (criterion 11).
+        def withdraw():
+            revision = world["skill"].revisions.get(digest=world["published"])
+            services.set_public(people["maintainer"], revision, False)
+
+        await sync_to_async(withdraw)()
+        assert (await call(session, "search_skills"))["total"] == 0
+        pinned = await call(
+            session,
+            "read_reference",
+            name=NAME,
+            digest=world["published"],
+            path="references/guide.md",
+        )
+        assert "error" in pinned and "content" not in pinned
 
 
 async def test_revocation_applies_to_the_next_call(world, tokens, owner, workspace, people):
