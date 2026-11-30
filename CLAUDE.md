@@ -4,9 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project state
 
-Skill Workshop is a service for publishing, versioning, translating and distributing Agent Skills packages. **No application code exists yet**, so there are no build, lint or test commands. The design lives in `references/SPEC.md` (English) and `references/SPEC_ko.md` (Korean). They are a translation pair: change both together. Read the relevant SPEC section before designing or implementing anything. `references/ARCHITECTURE.md` (Korean pair `ARCHITECTURE_ko.md`) records the chosen minimum architecture, module boundaries, milestones and decisions; follow it, and update both files when a decision changes.
+Skill Workshop is a service for publishing, versioning, translating and distributing Agent Skills packages. Implementation follows the milestones in the architecture document; M1 (project skeleton and `workshop/domain/`) is the starting point. The design lives in `references/SPEC.md` (English) and `references/SPEC_ko.md` (Korean). They are a translation pair: change both together. Read the relevant SPEC section before designing or implementing anything. `references/ARCHITECTURE.md` (Korean pair `ARCHITECTURE_ko.md`) records the chosen minimum architecture, module boundaries, milestones and decisions; follow it, and update both files when a decision changes.
 
-Planned stack (SPEC §1, §8): one Django application plus PostgreSQL as the minimum deployment, and Django OAuth Toolkit for the authorization server. Gitea, machine translation, a background worker and a Caddy reverse proxy are optional integrations (SPEC §10 backlog) and must not become baseline requirements.
+Stack (SPEC §1, §8): one Django application (`workshop/`, run under ASGI) plus PostgreSQL as the minimum deployment, and Django OAuth Toolkit for the authorization server. Gitea, machine translation, a background worker and a Caddy reverse proxy are optional integrations (SPEC §10 backlog) and must not become baseline requirements.
 
 ## Architecture invariants
 
@@ -20,6 +20,17 @@ These rules span several SPEC sections and are easy to break in isolation:
 - **Separation of duties.** An editor of a candidate cannot approve it. Service identities (Gitea import, evaluation worker) can never approve or publish.
 
 SPEC §9 lists the acceptance criteria that any implementation must satisfy.
+
+## Development commands
+
+Python 3.14 managed with `uv`. Copy `.env.example` to `.env` first; settings read everything from the environment or `.env`.
+
+- `docker compose up -d --wait`: start the development PostgreSQL (the only service in `compose.yaml`).
+- `uv run python manage.py migrate`, `uv run python manage.py check`
+- `uv run pytest`: all tests. Single test: `uv run pytest tests/domain/test_digest.py::test_digests_match_fixed_vectors`.
+- `uv run ruff check` and `uv run ruff format`
+
+`workshop/domain/` must not import Django. The fixed digest vectors in `tests/domain/test_digest.py` must never be regenerated to make a test pass: a change there changes every revision ID. The JWT signing key comes from `JWT_SIGNING_KEY` or `JWT_SIGNING_KEY_FILE`; without either, `workshop/oauth/keys.py` generates one into `.keys/` on first use.
 
 ## Harness commands
 
@@ -61,7 +72,7 @@ agent-harness-tui only created this initial layout and is no longer used. There 
 ### Git
 
 - Track `instructions/` (with `instructions/.completed/` and `instructions/completed.log`), `references/`, `.skills/` and the root guidance files.
-- Ignore `.output/`, `.claude/skills/` and `instructions/agent.db`, `instructions/agent.db-wal`, `instructions/agent.db-shm`, `instructions/agent.db-journal`. Never put credentials in tracked files.
+- Ignore `.output/`, `.claude/skills/`, `.env`, `.keys/`, `.venv/`, caches and `instructions/agent.db`, `instructions/agent.db-wal`, `instructions/agent.db-shm`, `instructions/agent.db-journal`. Never put credentials in tracked files.
 
 ### Skills
 
