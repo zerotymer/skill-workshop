@@ -7,6 +7,7 @@ wrote a summary may not approve it or an edition containing it.
 """
 
 import hashlib
+import json
 from dataclasses import dataclass
 
 from django.conf import settings
@@ -171,11 +172,11 @@ class BuildResult:
     created: bool
 
 
-@transaction.atomic
-def build_edition(actor, revision: PackageRevision, locale: str) -> BuildResult:
-    """Render and validate the full static tree from approved summaries, then store it."""
-    require(actor, Action.EDIT_TRANSLATION, revision.skill)
-    check_locale(locale)
+class EditionInputsChanged(Exception):
+    """The approved summaries changed after the build was queued."""
+
+
+def _approved_inputs(revision: PackageRevision, locale: str):
     approved: dict[str, render.ApprovedSummary] = {}
     contributors: set[int] = set()
     for summary in revision.summaries.filter(locale=locale).prefetch_related("contributors"):
@@ -192,6 +193,49 @@ def build_edition(actor, revision: PackageRevision, locale: str) -> BuildResult:
             reviewer=review.reviewer.get_username(),
         )
         contributors |= {u.pk for u in summary.contributors.all()}
+    return approved, contributors
+
+
+def build_inputs_digest(revision: PackageRevision, locale: str) -> str:
+    """Everything an edition build depends on: package, locale, approved summaries, renderer."""
+    approved, _ = _approved_inputs(revision, locale)
+    canonical = json.dumps(
+        {
+            "package": revision.digest,
+            "locale": locale,
+            "renderer": render.RENDERER_VERSION,
+            "summaries": {
+                path: {
+                    "sections": dict(s.sections),
+                    "source_sha256": s.source_sha256,
+                    "authors": list(s.authors),
+                    "generator": s.generator,
+                    "reviewer": s.reviewer,
+                }
+                for path, s in sorted(approved.items())
+            },
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return "sha256:" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+@transaction.atomic
+def build_edition(
+    actor, revision: PackageRevision, locale: str, *, expected_inputs: str | None = None
+) -> BuildResult:
+    """Render and validate the full static tree from approved summaries, then store it.
+
+    With `expected_inputs` (a queued job's pinned digest), refuse to build anything
+    else. Building never moves the published edition pointer.
+    """
+    require(actor, Action.EDIT_TRANSLATION, revision.skill)
+    check_locale(locale)
+    if expected_inputs is not None and build_inputs_digest(revision, locale) != expected_inputs:
+        raise EditionInputsChanged("approved summaries changed since the build was queued")
+    approved, contributors = _approved_inputs(revision, locale)
 
     data = render.EditionInput(
         skill=revision.skill.name,
@@ -228,6 +272,53 @@ def build_edition(actor, revision: PackageRevision, locale: str) -> BuildResult:
         EditionFile.objects.bulk_create(rows)
     edition.contributors.add(*contributors)
     return BuildResult(edition, created)
+
+
+BUILD_JOB = "edition.build"
+
+
+def enqueue_build(actor, revision: PackageRevision, locale: str):
+    """Queue an edition build for the worker (SPEC §10 BL-02), pinned to today's inputs."""
+    from workshop.jobs.queue import enqueue
+
+    require(actor, Action.EDIT_TRANSLATION, revision.skill)
+    check_locale(locale)
+    return enqueue(
+        BUILD_JOB,
+        {"revision": revision.pk, "locale": locale},
+        build_inputs_digest(revision, locale),
+        actor,
+    )
+
+
+def build_jobs(revision: PackageRevision, locale: str):
+    from workshop.jobs.models import Job
+
+    return Job.objects.filter(
+        kind=BUILD_JOB, payload__revision=revision.pk, payload__locale=locale
+    ).order_by("-created_at", "-id")
+
+
+def run_build_job(job) -> dict:
+    """Worker side: rebuild only for the pinned inputs, as the requester, if still allowed."""
+    from workshop.access.policy import Forbidden
+    from workshop.jobs.handlers import PermanentFailure
+
+    try:
+        revision = PackageRevision.objects.get(pk=job.payload["revision"])
+        result = build_edition(
+            job.requested_by,
+            revision,
+            job.payload["locale"],
+            expected_inputs=job.input_digest,
+        )
+    except (PackageRevision.DoesNotExist, KeyError) as exc:
+        raise PermanentFailure(f"bad job payload: {exc}") from exc
+    except Forbidden as exc:
+        raise PermanentFailure("the requester may no longer build this edition") from exc
+    except (EditionInputsChanged, EditionInvalid, SummaryInvalid) as exc:
+        raise PermanentFailure(str(exc)) from exc
+    return {"edition": result.edition.digest, "created": result.created}
 
 
 def edition_tree(edition: ReaderEdition) -> dict[str, bytes]:

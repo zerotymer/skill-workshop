@@ -23,7 +23,7 @@ Scope: the smallest deployment that satisfies SPEC §9 acceptance criteria 1–1
 ```
 
 - Two processes only: Django and PostgreSQL. No Redis, Celery or object storage.
-- Long work such as edition builds runs synchronously inside the request until SPEC §10 BL-02 adds a worker.
+- Long work runs on a background worker (SPEC §10 BL-02, `workshop/jobs`): a PostgreSQL job table, `manage.py run_worker`, renewable leases. Edition builds are the first job kind; requests only queue them.
 - Adapters stay thin. Web, REST and MCP call the same service functions so permissions and results cannot diverge.
 
 ## 2. Modules
@@ -128,6 +128,7 @@ Streamable HTTP at `/mcp` with three tools: `search_skills` (permission filter a
 | Translation review | Two steps: summary content approval, then edition digest approval | Final (M4) |
 | Token revocation | Resource servers also require the token to be stored, so revocation is immediate | Final (M5) |
 | Service identities | Marked users that never approve, publish or administer; no publish scopes for their clients | Final (M5) |
+| Background worker (BL-02) | PostgreSQL `Job` table with pinned `input_digest`, attempts, status and result; claim with `FOR UPDATE SKIP LOCKED`; leases renewed by a heartbeat thread; only the current lease owner may record a result; expired leases are reclaimed; failures retry with backoff up to `max_attempts`; at most one active job per kind and input. Edition builds re-check the pinned inputs and the requester's permission when they run. Runtime evaluation and its disposable environment are not built yet | Final (BL-02, worker part) |
 | `npx skills` (BL-05) | Well-known discovery v0.2.0 at `/.well-known/agent-skills/index.json` and `/skills/{name}/...`, anonymous public releases only. Entries point to a flat `skill.zip` (`SKILL.md` at the root, as the CLI requires); `package.zip` keeps its root directory. Both archives are stored once per revision (`PackageArchive`), so index digests always match the bytes served. Tested end to end with `skills@1.9.1` | Final (BL-05) |
 | Reverse proxy (BL-01) | Caddy terminates HTTPS; the app trusts `X-Forwarded-Proto/For` only from `TRUSTED_PROXIES` (applied once at the ASGI root), never uses `X-Forwarded-Host`, and builds external URLs only from `WORKSHOP_ORIGIN`. `flush_interval -1`, no compression, for MCP streams | Final (BL-01) |
 | Redirect URI schemes | `http` and `https` both allowed; HTTPS is enforced by the reverse proxy layer (BL-01), not the application. Loopback ports follow RFC 8252 | Final (M5) |

@@ -55,6 +55,17 @@
 <h2>Editions</h2>
 {% if can.edit_translation %}
 <form method="post" action="{% url 'web:edition_build' skill.name revision.digest locale %}">{% csrf_token %}<button>Build edition from approved summaries</button></form>
+<p class="meta">Builds run on the background worker (<code>manage.py run_worker</code>).</p>
+{% endif %}
+{% if jobs %}
+<table>
+  <tr><th>Build job</th><th>Status</th><th>Attempts</th><th>Result</th></tr>
+  {% for job in jobs %}
+  <tr><td>#{{ job.pk }} {{ job.created_at|date:"Y-m-d H:i:s" }}</td><td>{{ job.status }}</td>
+      <td>{{ job.attempts }}/{{ job.max_attempts }}</td>
+      <td>{% if job.result.edition %}<code>{{ job.result.edition }}</code>{% elif job.error %}{{ job.error }}{% else %}—{% endif %}</td></tr>
+  {% endfor %}
+</table>
 {% endif %}
 <table>
   <tr><th>Edition</th><th>Built</th><th>Review</th><th></th></tr>
