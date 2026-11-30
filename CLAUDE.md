@@ -27,10 +27,10 @@ Python 3.14 managed with `uv`. Copy `.env.example` to `.env` first; settings rea
 
 - `docker compose up -d --wait`: start the development PostgreSQL (the only service in `compose.yaml`).
 - `uv run python manage.py migrate`, `uv run python manage.py check`
-- `uv run pytest`: all tests. Single test: `uv run pytest tests/domain/test_digest.py::test_digests_match_fixed_vectors`.
+- `uv run pytest`: all tests (integration tests need the compose PostgreSQL running). Single test: `uv run pytest tests/domain/test_digest.py::test_digests_match_fixed_vectors`.
 - `uv run ruff check` and `uv run ruff format`
 
-`workshop/domain/` must not import Django. The fixed digest vectors in `tests/domain/test_digest.py` must never be regenerated to make a test pass: a change there changes every revision ID. The JWT signing key comes from `JWT_SIGNING_KEY` or `JWT_SIGNING_KEY_FILE`; without either, `workshop/oauth/keys.py` generates one into `.keys/` on first use.
+`workshop/domain/` must not import Django. Adapters resolve skills only through `workshop/access/policy.py` (`get_visible_skill`, `require`) and call `workshop/skills/services.py`; until M3 the policy is a temporary "any authenticated user" rule. The fixed digest vectors in `tests/domain/test_digest.py` must never be regenerated to make a test pass: a change there changes every revision ID. The JWT signing key comes from `JWT_SIGNING_KEY` or `JWT_SIGNING_KEY_FILE`; without either, `workshop/oauth/keys.py` generates one into `.keys/` on first use.
 
 ## Harness commands
 

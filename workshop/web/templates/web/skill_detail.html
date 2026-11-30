@@ -1,0 +1,71 @@
+{% extends "web/base.html" %}
+{% block title %}{{ skill.name }} · Skill Workshop{% endblock %}
+{% block content %}
+<h1>{{ skill.name }}</h1>
+
+{% if errors %}
+<div class="errors"><strong>Not accepted</strong><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>
+{% endif %}
+
+<h2>Current release</h2>
+{% if published %}
+<p><code>{{ published.digest }}</code></p>
+<p>
+  <a href="{% url 'web:version_package' skill.name published.digest %}">package.zip</a> ·
+  <a href="{% url 'web:version_manifest' skill.name published.digest %}">manifest</a> ·
+  <a href="{% url 'web:version_file' skill.name published.digest 'SKILL.md' %}">SKILL.md</a>
+</p>
+{% else %}
+<p>Not published.</p>
+{% endif %}
+
+<h2>Draft</h2>
+<form method="post" enctype="multipart/form-data" action="{% url 'web:skill_import' skill.name %}">{% csrf_token %}
+  <input type="file" name="package" accept=".zip" required>
+  <button>Import ZIP</button>
+</form>
+{% if draft_paths %}
+<ul>{% for p in draft_paths %}<li><code>{{ p }}</code></li>{% endfor %}</ul>
+<form method="post" action="{% url 'web:skill_freeze' skill.name %}">{% csrf_token %}<button>Freeze draft</button></form>
+{% else %}
+<p>The draft is empty.</p>
+{% endif %}
+
+<h2>Revisions</h2>
+<table>
+  <tr><th>Digest</th><th>Frozen</th><th></th></tr>
+  {% for r in revisions %}
+  <tr>
+    <td><a href="{% url 'web:version_manifest' skill.name r.digest %}"><code>{{ r.digest }}</code></a></td>
+    <td>{{ r.created_at|date:"Y-m-d H:i" }}</td>
+    <td>
+      {% if published and r.pk == published.pk %}current{% else %}
+      {% if r.digest in published_digests %}
+      <form class="inline" method="post" action="{% url 'web:skill_rollback' skill.name %}">{% csrf_token %}
+        <input type="hidden" name="digest" value="{{ r.digest }}">
+        <input type="hidden" name="expected_current" value="{{ published.digest|default:'' }}">
+        <button>Roll back</button></form>
+      {% else %}
+      <form class="inline" method="post" action="{% url 'web:skill_publish' skill.name %}">{% csrf_token %}
+        <input type="hidden" name="digest" value="{{ r.digest }}">
+        <input type="hidden" name="expected_current" value="{{ published.digest|default:'' }}">
+        <button>Publish</button></form>
+      {% endif %}{% endif %}
+    </td>
+  </tr>
+  {% empty %}
+  <tr><td colspan="3">No frozen revisions.</td></tr>
+  {% endfor %}
+</table>
+
+<h2>Release history</h2>
+<table>
+  <tr><th>When</th><th>Action</th><th>Actor</th><th>From</th><th>To</th></tr>
+  {% for e in events %}
+  <tr><td>{{ e.created_at|date:"Y-m-d H:i:s" }}</td><td>{{ e.action }}</td><td>{{ e.actor.get_username }}</td>
+      <td><code>{{ e.old_digest|default:"—" }}</code></td><td><code>{{ e.new_digest }}</code></td></tr>
+  {% empty %}
+  <tr><td colspan="5">Never published.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

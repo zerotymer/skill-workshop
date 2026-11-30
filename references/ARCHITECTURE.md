@@ -40,7 +40,8 @@ Scope: the smallest deployment that satisfies SPEC §9 acceptance criteria 1–1
 ## 3. Data model essentials
 
 - **Blob:** primary key `sha256`, contents in `bytea`. Upload size limits bound the column.
-- **PackageRevision:** primary key `digest`; an identical tree reuses the row. RevisionFile has a unique `(revision, path)` constraint.
+- **Skill name:** globally unique, because SPEC §5 addresses skills as `/skills/{name}`.
+- **PackageRevision:** unique `(skill, digest)`, so a revision always resolves through its owning skill; an identical tree reuses the row. RevisionFile has a unique `(revision, path)` constraint.
 - **Skill:** holds the `published_revision` pointer. Publish and rollback share one service, in one transaction: `select_for_update`, compare the expected current digest (mismatch → 409), recheck approval and authorization, move the pointer, append a ReleaseEvent.
 - **Approval:** bound to a digest. The candidate's editors are compared with the approver to block self-approval.
 - **ReaderEdition:** one current pointer per `(revision, locale)`, switched only after the full export is built and validated. Earlier editions are retained.

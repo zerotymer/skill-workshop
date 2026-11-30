@@ -13,7 +13,8 @@ load_dotenv(BASE_DIR / ".env", override=False)
 
 
 def env(name: str, default: str | None = None) -> str:
-    value = os.environ.get(name, default)
+    # An empty value (e.g. `KEY=` copied from .env.example) counts as unset.
+    value = os.environ.get(name) or default
     if value is None:
         raise ImproperlyConfigured(f"Environment variable {name} is required")
     return value
@@ -106,3 +107,15 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 JWT_SIGNING_KEY = os.environ.get("JWT_SIGNING_KEY") or None
 JWT_SIGNING_KEY_FILE = os.environ.get("JWT_SIGNING_KEY_FILE") or None
 JWT_KEYS_DIR = Path(env("JWT_KEYS_DIR", str(BASE_DIR / ".keys")))
+
+LOGIN_URL = "login"
+LOGIN_REDIRECT_URL = "web:skill_list"
+LOGOUT_REDIRECT_URL = "login"
+
+# Package archive limits (SPEC §2). Keys match workshop.domain.archive.ArchiveLimits.
+PACKAGE_ARCHIVE_LIMITS = {
+    "max_files": int(env("PACKAGE_MAX_FILES", "1000")),
+    "max_file_bytes": int(env("PACKAGE_MAX_FILE_BYTES", str(10 * 1024 * 1024))),
+    "max_total_bytes": int(env("PACKAGE_MAX_TOTAL_BYTES", str(50 * 1024 * 1024))),
+}
+PACKAGE_UPLOAD_MAX_BYTES = int(env("PACKAGE_UPLOAD_MAX_BYTES", str(50 * 1024 * 1024)))
