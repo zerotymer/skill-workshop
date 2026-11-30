@@ -1,26 +1,47 @@
 """Single entry point for visibility and permission decisions (SPEC §6, §7).
 
-Every adapter resolves objects through `visible_skills()` and checks actions
-with `can()`. Invisible resources must surface as 404 and forbidden actions on
-visible resources as 403; adapters map `NotVisible` and `Forbidden` accordingly.
+Every adapter resolves objects through the `visible_*` / `get_visible_*` functions
+and checks actions with `require()`. Invisible resources surface as 404
+(`NotVisible`) and forbidden actions on visible resources as 403 (`Forbidden`).
 
-M2 temporary policy: any authenticated user may see and do everything; anonymous
-users see nothing. M3 replaces this with workspace and skill role grants.
+Effective permissions are the union of the actor's direct and team grants, at
+workspace scope (covering every skill in it) and at skill scope (that skill only).
+Grants are read from the database on every call, so revocation takes effect on
+the next request.
 """
 
 from enum import StrEnum
 
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 
-from workshop.skills.models import Skill
+from workshop.accounts.models import Workspace
+from workshop.skills.models import PackageRevision, Skill
+
+from .models import CONTENT_ROLES, Role, RoleGrant
 
 
 class Action(StrEnum):
-    READ = "read"
+    READ = "read"  # published revisions, packages, files
+    READ_CANDIDATE = "read_candidate"  # drafts and unpublished frozen revisions
     IMPORT = "import"
-    FREEZE = "freeze"
-    PUBLISH = "publish"
-    CREATE_SKILL = "create_skill"
+    FREEZE = "freeze"  # submit for review
+    REVIEW = "review"
+    PUBLISH = "publish"  # publish an approved revision or roll back
+    CREATE_SKILL = "create_skill"  # workspace scope only
+    MANAGE_ACCESS = "manage_access"  # workspace scope only
+
+
+ALLOWED_ROLES: dict[Action, frozenset[str]] = {
+    Action.READ: CONTENT_ROLES,
+    Action.READ_CANDIDATE: frozenset({Role.AUTHOR, Role.REVIEWER, Role.MAINTAINER}),
+    Action.IMPORT: frozenset({Role.AUTHOR}),
+    Action.FREEZE: frozenset({Role.AUTHOR}),
+    Action.REVIEW: frozenset({Role.REVIEWER}),
+    Action.PUBLISH: frozenset({Role.MAINTAINER}),
+    Action.CREATE_SKILL: frozenset({Role.AUTHOR}),
+    Action.MANAGE_ACCESS: frozenset({Role.OWNER}),
+}
+WORKSPACE_ACTIONS = frozenset({Action.CREATE_SKILL, Action.MANAGE_ACCESS})
 
 
 class NotVisible(LookupError):
@@ -31,14 +52,65 @@ class Forbidden(PermissionError):
     """The resource is visible but the action is not allowed (maps to 403)."""
 
 
-def _authenticated(actor) -> bool:
+def _active(actor) -> bool:
     return bool(actor is not None and actor.is_authenticated and actor.is_active)
 
 
+def _grants(actor) -> QuerySet[RoleGrant]:
+    if not _active(actor):
+        return RoleGrant.objects.none()
+    return RoleGrant.objects.filter(Q(user=actor) | Q(team__members=actor))
+
+
+def skill_roles(actor, skill: Skill) -> set[str]:
+    grants = _grants(actor).filter(
+        Q(skill=skill) | Q(skill__isnull=True, workspace_id=skill.workspace_id)
+    )
+    return set(grants.values_list("role", flat=True))
+
+
+def workspace_roles(actor, workspace: Workspace) -> set[str]:
+    grants = _grants(actor).filter(workspace=workspace, skill__isnull=True)
+    return set(grants.values_list("role", flat=True))
+
+
+def can(actor, action: Action, obj: Skill | Workspace) -> bool:
+    if action in WORKSPACE_ACTIONS:
+        if not isinstance(obj, Workspace):
+            raise TypeError(f"{action} applies to a workspace")
+        roles = workspace_roles(actor, obj)
+    else:
+        if not isinstance(obj, Skill):
+            raise TypeError(f"{action} applies to a skill")
+        roles = skill_roles(actor, obj)
+    return bool(roles & ALLOWED_ROLES[action])
+
+
+def require(actor, action: Action, obj: Skill | Workspace) -> None:
+    if not can(actor, action, obj):
+        raise Forbidden(action)
+
+
+def permissions(actor, skill: Skill) -> dict[str, bool]:
+    """All skill-scope actions at once, for templates."""
+    roles = skill_roles(actor, skill)
+    return {
+        action.value: bool(roles & ALLOWED_ROLES[action])
+        for action in Action
+        if action not in WORKSPACE_ACTIONS
+    }
+
+
+# Visibility -----------------------------------------------------------------
+
+
 def visible_skills(actor) -> QuerySet[Skill]:
-    if not _authenticated(actor):
-        return Skill.objects.none()
-    return Skill.objects.all()
+    """Skills the actor holds any content role for. Ownership alone shows no content."""
+    content = _grants(actor).filter(role__in=CONTENT_ROLES)
+    return Skill.objects.filter(
+        Q(workspace_id__in=content.filter(skill__isnull=True).values("workspace_id"))
+        | Q(id__in=content.filter(skill__isnull=False).values("skill_id"))
+    )
 
 
 def get_visible_skill(actor, name: str) -> Skill:
@@ -48,10 +120,30 @@ def get_visible_skill(actor, name: str) -> Skill:
         raise NotVisible(name) from exc
 
 
-def can(actor, action: Action, obj=None) -> bool:
-    return _authenticated(actor)
+def visible_revisions(actor, skill: Skill) -> QuerySet[PackageRevision]:
+    """All frozen revisions for candidate viewers; otherwise only ever-published ones."""
+    revisions = PackageRevision.objects.filter(skill=skill)
+    if can(actor, Action.READ_CANDIDATE, skill):
+        return revisions
+    if can(actor, Action.READ, skill):
+        return revisions.filter(digest__in=skill.release_events.values("new_digest"))
+    return revisions.none()
 
 
-def require(actor, action: Action, obj=None) -> None:
-    if not can(actor, action, obj):
-        raise Forbidden(action)
+def get_visible_revision(actor, skill: Skill, digest: str) -> PackageRevision:
+    try:
+        return visible_revisions(actor, skill).get(digest=digest)
+    except PackageRevision.DoesNotExist as exc:
+        raise NotVisible(digest) from exc
+
+
+def visible_workspaces(actor) -> QuerySet[Workspace]:
+    """Workspaces where the actor holds any grant, at any scope or role."""
+    return Workspace.objects.filter(id__in=_grants(actor).values("workspace_id"))
+
+
+def get_visible_workspace(actor, slug: str) -> Workspace:
+    try:
+        return visible_workspaces(actor).get(slug=slug)
+    except Workspace.DoesNotExist as exc:
+        raise NotVisible(slug) from exc

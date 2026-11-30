@@ -65,11 +65,13 @@ def test_validate_package_rejects_unknown_frontmatter_fields():
     assert any("Unexpected fields" in e for e in errors)
 
 
-@pytest.mark.parametrize("name", ["", "Upper", "a--b", "-a", "a_b", "x" * 65])
+@pytest.mark.parametrize(
+    "name", ["", "Upper", "a--b", "-a", "a-", "a_b", "x" * 65, "문서-도구", "café", "ａｂｃ"]
+)
 def test_invalid_skill_names(name):
     assert validate_skill_name(name)
 
 
-@pytest.mark.parametrize("name", ["pdf-tools", "a1", "문서-도구"])
+@pytest.mark.parametrize("name", ["pdf-tools", "a1", "x" * 64, "0-9"])
 def test_valid_skill_names(name):
     assert validate_skill_name(name) == []

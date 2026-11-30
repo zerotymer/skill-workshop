@@ -30,7 +30,7 @@ Python 3.14를 `uv`로 관리한다. 먼저 `.env.example`을 `.env`로 복사�
 - `uv run pytest`: 전체 테스트(통합 테스트는 compose PostgreSQL이 떠 있어야 한다). 단일 테스트: `uv run pytest tests/domain/test_digest.py::test_digests_match_fixed_vectors`.
 - `uv run ruff check`, `uv run ruff format`
 
-`workshop/domain/`은 Django를 import하지 않는다. 어댑터는 스킬을 `workshop/access/policy.py`(`get_visible_skill`, `require`)로만 찾고 `workshop/skills/services.py`를 호출한다. M3 전까지 정책은 "로그인한 사용자는 모두 허용"이라는 임시 규칙이다. `tests/domain/test_digest.py`의 고정 다이제스트 벡터는 테스트를 통과시키려고 다시 생성하지 않는다. 바꾸면 모든 리비전 ID가 바뀐다. JWT 서명 키는 `JWT_SIGNING_KEY` 또는 `JWT_SIGNING_KEY_FILE`에서 읽고, 둘 다 없으면 `workshop/oauth/keys.py`가 처음 쓸 때 `.keys/`에 생성한다.
+`workshop/domain/`은 Django를 import하지 않는다. 어댑터는 스킬, 리비전, 워크스페이스를 `workshop/access/policy.py`로만 찾고(`get_visible_*`는 `NotVisible` → 404, `require`는 `Forbidden` → 403), 권한을 다시 확인하는 `workshop/skills/services.py`와 `workshop/access/services.py`의 서비스를 호출한다. 권한 부여는 호출마다 DB에서 읽으며, 사용자 객체나 세션에 캐시하지 않는다. `tests/domain/test_digest.py`의 고정 다이제스트 벡터는 테스트를 통과시키려고 다시 생성하지 않는다. 바꾸면 모든 리비전 ID가 바뀐다. JWT 서명 키는 `JWT_SIGNING_KEY` 또는 `JWT_SIGNING_KEY_FILE`에서 읽고, 둘 다 없으면 `workshop/oauth/keys.py`가 처음 쓸 때 `.keys/`에 생성한다.
 
 ## 하네스 명령
 

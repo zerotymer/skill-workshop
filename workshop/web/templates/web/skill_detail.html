@@ -2,6 +2,7 @@
 {% block title %}{{ skill.name }} · Skill Workshop{% endblock %}
 {% block content %}
 <h1>{{ skill.name }}</h1>
+<p>Workspace <code>{{ skill.workspace.slug }}</code></p>
 
 {% if errors %}
 <div class="errors"><strong>Not accepted</strong><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>
@@ -19,42 +20,61 @@
 <p>Not published.</p>
 {% endif %}
 
+{% if can.read_candidate %}
 <h2>Draft</h2>
+{% if can.import %}
 <form method="post" enctype="multipart/form-data" action="{% url 'web:skill_import' skill.name %}">{% csrf_token %}
   <input type="file" name="package" accept=".zip" required>
   <button>Import ZIP</button>
 </form>
+{% endif %}
 {% if draft_paths %}
 <ul>{% for p in draft_paths %}<li><code>{{ p }}</code></li>{% endfor %}</ul>
-<form method="post" action="{% url 'web:skill_freeze' skill.name %}">{% csrf_token %}<button>Freeze draft</button></form>
+{% if can.freeze %}<form method="post" action="{% url 'web:skill_freeze' skill.name %}">{% csrf_token %}<button>Freeze and submit for review</button></form>{% endif %}
 {% else %}
 <p>The draft is empty.</p>
+{% endif %}
 {% endif %}
 
 <h2>Revisions</h2>
 <table>
-  <tr><th>Digest</th><th>Frozen</th><th></th></tr>
-  {% for r in revisions %}
+  <tr><th>Digest</th><th>Frozen</th><th>Review</th><th></th></tr>
+  {% for row in rows %}{% with r=row.revision %}
   <tr>
     <td><a href="{% url 'web:version_manifest' skill.name r.digest %}"><code>{{ r.digest }}</code></a></td>
     <td>{{ r.created_at|date:"Y-m-d H:i" }}</td>
     <td>
-      {% if published and r.pk == published.pk %}current{% else %}
-      {% if r.digest in published_digests %}
-      <form class="inline" method="post" action="{% url 'web:skill_rollback' skill.name %}">{% csrf_token %}
-        <input type="hidden" name="digest" value="{{ r.digest }}">
-        <input type="hidden" name="expected_current" value="{{ published.digest|default:'' }}">
-        <button>Roll back</button></form>
-      {% else %}
-      <form class="inline" method="post" action="{% url 'web:skill_publish' skill.name %}">{% csrf_token %}
-        <input type="hidden" name="digest" value="{{ r.digest }}">
-        <input type="hidden" name="expected_current" value="{{ published.digest|default:'' }}">
-        <button>Publish</button></form>
-      {% endif %}{% endif %}
+      {% if row.approved %}approved by {{ row.review.reviewer.get_username }}
+      {% elif row.review %}{{ row.review.get_decision_display }} by {{ row.review.reviewer.get_username }}
+      {% else %}pending{% endif %}
+      {% if can.review %}
+        {% if not row.is_contributor %}
+        <form class="inline" method="post" action="{% url 'web:skill_review' skill.name %}">{% csrf_token %}
+          <input type="hidden" name="digest" value="{{ r.digest }}"><input type="hidden" name="decision" value="approve"><button>Approve</button></form>
+        {% endif %}
+        <form class="inline" method="post" action="{% url 'web:skill_review' skill.name %}">{% csrf_token %}
+          <input type="hidden" name="digest" value="{{ r.digest }}"><input type="hidden" name="decision" value="request_changes"><button>Request changes</button></form>
+      {% endif %}
+    </td>
+    <td>
+      {% if published and r.pk == published.pk %}current
+      {% elif can.publish %}
+        {% if r.digest in published_digests %}
+        <form class="inline" method="post" action="{% url 'web:skill_rollback' skill.name %}">{% csrf_token %}
+          <input type="hidden" name="digest" value="{{ r.digest }}">
+          <input type="hidden" name="expected_current" value="{{ published.digest|default:'' }}">
+          <button>Roll back</button></form>
+        {% elif row.approved %}
+        <form class="inline" method="post" action="{% url 'web:skill_publish' skill.name %}">{% csrf_token %}
+          <input type="hidden" name="digest" value="{{ r.digest }}">
+          <input type="hidden" name="expected_current" value="{{ published.digest|default:'' }}">
+          <button>Publish</button></form>
+        {% endif %}
+      {% endif %}
     </td>
   </tr>
-  {% empty %}
-  <tr><td colspan="3">No frozen revisions.</td></tr>
+  {% endwith %}{% empty %}
+  <tr><td colspan="4">No revisions you can see.</td></tr>
   {% endfor %}
 </table>
 

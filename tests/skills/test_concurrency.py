@@ -6,9 +6,10 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.db import connection
 
-from workshop.accounts.models import Workspace
+from workshop.access import services as access
+from workshop.access.models import Role
 from workshop.skills import services
-from workshop.skills.models import ReleaseEvent
+from workshop.skills.models import ReleaseEvent, Review
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -18,15 +19,23 @@ def package(text: bytes) -> dict[str, bytes]:
 
 
 def test_two_publishers_with_the_same_expected_release():
-    user = get_user_model().objects.create_user("maintainer")
-    skill = services.create_skill(user, Workspace.objects.create(slug="w", name="W"), "race")
-    services.replace_draft(user, skill, package(b"base"))
-    base = services.freeze(user, skill).digest
-    services.publish(user, skill, base, None)
-    digests = []
-    for text in (b"one", b"two"):
+    users = get_user_model().objects
+    user, reviewer = users.create_user("maintainer"), users.create_user("reviewer")
+    workspace = access.create_workspace(user, "w", "W")
+    for role in (Role.AUTHOR, Role.MAINTAINER):
+        access.grant_role(user, workspace, role, user=user)
+    access.grant_role(user, workspace, Role.REVIEWER, user=reviewer)
+    skill = services.create_skill(user, workspace, "race")
+
+    def frozen_and_approved(text):
         services.replace_draft(user, skill, package(text))
-        digests.append(services.freeze(user, skill).digest)
+        revision = services.freeze(user, skill)
+        services.review(reviewer, revision, Review.Decision.APPROVE)
+        return revision.digest
+
+    base = frozen_and_approved(b"base")
+    services.publish(user, skill, base, None)
+    digests = [frozen_and_approved(text) for text in (b"one", b"two")]
 
     barrier = threading.Barrier(2)
     outcomes: dict[str, str] = {}

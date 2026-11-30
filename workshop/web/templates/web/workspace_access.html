@@ -1,0 +1,51 @@
+{% extends "web/base.html" %}
+{% block title %}Access · {{ workspace.name }} · Skill Workshop{% endblock %}
+{% block content %}
+<h1>Access: {{ workspace.name }} <code>{{ workspace.slug }}</code></h1>
+
+{% if errors %}
+<div class="errors"><strong>Not accepted</strong><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>
+{% endif %}
+
+<h2>Grants</h2>
+<table>
+  <tr><th>Subject</th><th>Role</th><th>Scope</th><th></th></tr>
+  {% for g in grants %}
+  <tr><td>{{ g.subject_label }}</td><td>{{ g.role }}</td><td>{{ g.scope_label }}</td>
+    <td><form class="inline" method="post" action="{% url 'web:grant_revoke' workspace.slug %}">{% csrf_token %}
+      <input type="hidden" name="grant" value="{{ g.pk }}"><button>Revoke</button></form></td></tr>
+  {% endfor %}
+</table>
+
+<h3>Add grant</h3>
+<form method="post" action="{% url 'web:grant_add' workspace.slug %}">{% csrf_token %}
+  <select name="subject"><option value="user">User</option><option value="team">Team</option></select>
+  <input name="username" placeholder="username">
+  <select name="team"><option value="">(team)</option>{% for t in teams %}<option value="{{ t.slug }}">{{ t.slug }}</option>{% endfor %}</select>
+  <select name="role">{% for value, label in roles %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>
+  <select name="skill"><option value="">whole workspace</option>{% for s in skills %}<option value="{{ s.name }}">skill: {{ s.name }}</option>{% endfor %}</select>
+  <button>Grant</button>
+</form>
+
+<h2>Teams</h2>
+{% for t in teams %}
+<h3>{{ t.name }} <code>{{ t.slug }}</code></h3>
+<ul>{% for m in t.members.all %}<li>{{ m.get_username }}
+  <form class="inline" method="post" action="{% url 'web:team_member' workspace.slug t.slug %}">{% csrf_token %}
+    <input type="hidden" name="username" value="{{ m.get_username }}"><input type="hidden" name="op" value="remove"><button>Remove</button></form></li>
+{% empty %}<li>No members.</li>{% endfor %}</ul>
+<form method="post" action="{% url 'web:team_member' workspace.slug t.slug %}">{% csrf_token %}
+  <input name="username" placeholder="username" required><button>Add member</button></form>
+{% endfor %}
+<form method="post" action="{% url 'web:team_create' workspace.slug %}">{% csrf_token %}
+  <input name="name" placeholder="Team name" required> <input name="slug" placeholder="slug (optional)"><button>Create team</button>
+</form>
+
+<h2>Recent changes</h2>
+<table>
+  <tr><th>When</th><th>Actor</th><th>Action</th><th>Subject</th><th>Role</th><th>Scope</th></tr>
+  {% for e in events %}
+  <tr><td>{{ e.created_at|date:"Y-m-d H:i:s" }}</td><td>{{ e.actor.get_username }}</td><td>{{ e.action }}</td><td>{{ e.subject }}</td><td>{{ e.role|default:"—" }}</td><td>{{ e.scope }}</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

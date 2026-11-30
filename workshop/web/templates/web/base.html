@@ -14,7 +14,7 @@
 </head>
 <body>
   <header>
-    <a href="{% url 'web:skill_list' %}"><strong>Skill Workshop</strong></a>
+    <nav><a href="{% url 'web:skill_list' %}"><strong>Skill Workshop</strong></a> · <a href="{% url 'web:skill_list' %}">Skills</a> · <a href="{% url 'web:workspace_list' %}">Workspaces</a></nav>
     {% if user.is_authenticated %}
       <form class="inline" method="post" action="{% url 'logout' %}">{% csrf_token %}{{ user.get_username }} <button>Log out</button></form>
     {% endif %}

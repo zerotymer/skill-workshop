@@ -6,27 +6,22 @@ from pathlib import PurePosixPath
 
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
-from django.http import (
-    Http404,
-    HttpResponse,
-    HttpResponseBadRequest,
-    HttpResponseForbidden,
-)
+from django.http import Http404, HttpResponse, HttpResponseBadRequest, HttpResponseForbidden
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_GET, require_POST
 
-from workshop.access.policy import Forbidden, NotVisible, get_visible_skill, visible_skills
-from workshop.accounts.models import Workspace
+from workshop.access import policy
+from workshop.access.policy import Action, Forbidden, NotVisible
 from workshop.domain.package import validate_skill_name
 from workshop.skills import services
-from workshop.skills.models import PackageRevision, Skill
+from workshop.skills.models import Review, Skill
 
 # Served inline as plain text; everything else is an attachment.
 _TEXT_SUFFIXES = {".md", ".markdown", ".txt"}
 
 
 def private(view):
-    """Login-protected view whose responses never enter a shared cache."""
+    """Login-protected view: NotVisible → 404, Forbidden → 403, never shared-cached."""
 
     @login_required
     @wraps(view)
@@ -44,20 +39,33 @@ def private(view):
     return wrapper
 
 
-def _revision_or_404(skill, digest) -> PackageRevision:
-    try:
-        return services.get_revision(skill, digest)
-    except PackageRevision.DoesNotExist as exc:
-        raise Http404 from exc
-
-
 def _detail(request, skill, *, errors=(), status=200):
+    user = request.user
+    perms = policy.permissions(user, skill)
+    revisions = list(policy.visible_revisions(user, skill).prefetch_related("contributors"))
+    rows = []
+    for revision in revisions:
+        latest = services.latest_review(revision)
+        rows.append(
+            {
+                "revision": revision,
+                "review": latest,
+                "approved": services.is_approved(revision),
+                "is_contributor": any(c.pk == user.pk for c in revision.contributors.all()),
+            }
+        )
+    published = skill.published_revision
     context = {
         "skill": skill,
-        "published": skill.published_revision,
-        "revisions": skill.revisions.all(),
+        "can": perms,
+        "published": published,
+        "rows": rows,
         "events": skill.release_events.select_related("actor"),
-        "draft_paths": sorted(skill.draft.files.values_list("path", flat=True)),
+        "draft_paths": (
+            sorted(skill.draft.files.values_list("path", flat=True))
+            if perms[Action.READ_CANDIDATE]
+            else []
+        ),
         "published_digests": set(skill.release_events.values_list("new_digest", flat=True)),
         "errors": errors,
     }
@@ -67,12 +75,19 @@ def _detail(request, skill, *, errors=(), status=200):
 @private
 @require_GET
 def skill_list(request):
+    creatable = [
+        w
+        for w in policy.visible_workspaces(request.user).order_by("slug")
+        if policy.can(request.user, Action.CREATE_SKILL, w)
+    ]
     return render(
         request,
         "web/skill_list.html",
         {
-            "skills": visible_skills(request.user).select_related("published_revision"),
-            "workspaces": Workspace.objects.order_by("slug"),
+            "skills": policy.visible_skills(request.user).select_related(
+                "published_revision", "workspace"
+            ),
+            "workspaces": creatable,
         },
     )
 
@@ -80,10 +95,8 @@ def skill_list(request):
 @private
 @require_POST
 def skill_create(request):
-    try:
-        workspace = Workspace.objects.get(slug=request.POST.get("workspace", ""))
-    except Workspace.DoesNotExist:
-        return HttpResponseBadRequest("unknown workspace")
+    workspace = policy.get_visible_workspace(request.user, request.POST.get("workspace", ""))
+    policy.require(request.user, Action.CREATE_SKILL, workspace)
     name = request.POST.get("name", "").strip()
     if errors := validate_skill_name(name):
         return HttpResponseBadRequest("; ".join(errors))
@@ -96,13 +109,14 @@ def skill_create(request):
 @private
 @require_GET
 def skill_detail(request, name):
-    return _detail(request, get_visible_skill(request.user, name))
+    return _detail(request, policy.get_visible_skill(request.user, name))
 
 
 @private
 @require_POST
 def skill_import(request, name):
-    skill = get_visible_skill(request.user, name)
+    skill = policy.get_visible_skill(request.user, name)
+    policy.require(request.user, Action.IMPORT, skill)
     upload = request.FILES.get("package")
     if upload is None:
         return _detail(request, skill, errors=["choose a ZIP file"], status=400)
@@ -118,7 +132,7 @@ def skill_import(request, name):
 @private
 @require_POST
 def skill_freeze(request, name):
-    skill = get_visible_skill(request.user, name)
+    skill = policy.get_visible_skill(request.user, name)
     try:
         services.freeze(request.user, skill)
     except services.PackageInvalid as exc:
@@ -126,9 +140,22 @@ def skill_freeze(request, name):
     return redirect("web:skill_detail", name=skill.name)
 
 
+@private
+@require_POST
+def skill_review(request, name):
+    skill = policy.get_visible_skill(request.user, name)
+    revision = policy.get_visible_revision(request.user, skill, request.POST.get("digest", ""))
+    decision = request.POST.get("decision", "")
+    if decision not in Review.Decision.values:
+        return HttpResponseBadRequest("unknown decision")
+    services.review(request.user, revision, decision)
+    return redirect("web:skill_detail", name=skill.name)
+
+
 def _move(request, name, operation):
-    skill = get_visible_skill(request.user, name)
+    skill = policy.get_visible_skill(request.user, name)
     digest = request.POST.get("digest", "")
+    policy.get_visible_revision(request.user, skill, digest)
     expected = request.POST.get("expected_current") or None
     try:
         operation(request.user, skill, digest, expected)
@@ -151,10 +178,15 @@ def skill_rollback(request, name):
     return _move(request, name, services.rollback)
 
 
+def _visible_revision(request, name, digest):
+    skill = policy.get_visible_skill(request.user, name)
+    return policy.get_visible_revision(request.user, skill, digest)
+
+
 @private
 @require_GET
 def version_manifest(request, name, digest):
-    revision = _revision_or_404(get_visible_skill(request.user, name), digest)
+    revision = _visible_revision(request, name, digest)
     body = {
         "skill": name,
         "digest": revision.digest,
@@ -169,7 +201,7 @@ def version_manifest(request, name, digest):
 @private
 @require_GET
 def version_package(request, name, digest):
-    revision = _revision_or_404(get_visible_skill(request.user, name), digest)
+    revision = _visible_revision(request, name, digest)
     response = HttpResponse(services.package_zip(revision), content_type="application/zip")
     hex_digest = digest.removeprefix("sha256:")
     response["Content-Disposition"] = f'attachment; filename="{name}-{hex_digest[:12]}.zip"'
@@ -179,7 +211,7 @@ def version_package(request, name, digest):
 @private
 @require_GET
 def version_file(request, name, digest, path):
-    revision = _revision_or_404(get_visible_skill(request.user, name), digest)
+    revision = _visible_revision(request, name, digest)
     row = revision.files.select_related("blob").filter(path=path).first()
     if row is None:
         raise Http404

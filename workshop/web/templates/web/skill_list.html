@@ -22,6 +22,6 @@
   <button>Create</button>
 </form>
 {% else %}
-<p>Create a workspace in the admin first.</p>
+<p>You need the Author role on a workspace to create skills. <a href="{% url 'web:workspace_list' %}">Workspaces</a></p>
 {% endif %}
 {% endblock %}
