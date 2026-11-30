@@ -86,6 +86,7 @@ def _editor_page(request, revision, locale, *, errors=(), status=200):
         "editions": editions,
         "current": current,
         "earlier": earlier,
+        "worker_enabled": settings.WORKER_ENABLED,
         "jobs": list(services.build_jobs(revision, locale)[:10]),
         "can": policy.permissions(user, skill),
         "errors": errors,
@@ -156,7 +157,7 @@ def carry_over(request, name, digest, locale):
 def build(request, name, digest, locale):
     revision = _revision(request, name, digest)
     locale = _locale(locale)
-    # Builds run on the background worker (SPEC §10 BL-02); the page shows their status.
+    # Queued for the background worker, or built in this request without one (BL-02).
     services.enqueue_build(request.user, revision, locale)
     return redirect("web:edition_editor", name=name, digest=digest, locale=locale)
 

@@ -219,6 +219,10 @@ SILENCED_SYSTEM_CHECKS = ["oauth2_provider.W008"]
 HOOK_ALLOWED_DESTINATIONS = [
     o.strip().rstrip("/") for o in env("HOOK_ALLOWED_DESTINATIONS", "").split(",") if o.strip()
 ]
+# A separate background worker (`manage.py run_worker`, SPEC §10 BL-02) is optional.
+# Without one (the Django + PostgreSQL baseline), edition builds run inside the
+# request that queues them. Runtime evaluation and outbound hooks need a worker.
+WORKER_ENABLED = env_bool("WORKER_ENABLED", False)
 # Each hook direction is enabled on its own (SPEC §10 BL-04); both are off by default.
 HOOK_OUTBOUND_ENABLED = env_bool("HOOK_OUTBOUND_ENABLED", False)  # Workshop -> integrations
 HOOK_INBOUND_ENABLED = env_bool("HOOK_INBOUND_ENABLED", False)  # agents -> Workshop

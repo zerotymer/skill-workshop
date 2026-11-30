@@ -15,7 +15,7 @@ SPEC §9의 기준마다 확인할 수 있는 항목으로 나누고, 각 항목
 | 중첩된 참조 문서 두 개(`references/guide/setup.md`, `references/api/index.md`)가 있는 패키지를 게시한다 | `editions/conftest.py::published`, `editions/test_m4.py::test_ac1_publish_summarize_and_download_both_exports` |
 | 한국어 요약을 추가하고 검토한 뒤 에디션을 빌드·게시한다 | 같은 테스트(`korean_edition`, `publish_edition`) |
 | 에이전트 ZIP과 HTML 내보내기를 내려받는다 | 같은 테스트 |
-| Django와 PostgreSQL만 쓴다 | 테스트 전체가 compose PostgreSQL만 필요로 한다. 에디션 빌드는 백그라운드 워커에서 돌지만, 워커는 같은 Django 코드(`manage.py run_worker`, 테스트에서는 `run_pending()`)이고 다른 서비스가 필요 없다 |
+| Django와 PostgreSQL만 쓴다: 워커가 없어도 된다 | 테스트 전체가 compose PostgreSQL만 필요로 한다. `WORKER_ENABLED`가 꺼져 있으면 빌드 요청이 직접 에디션을 빌드한다: `editions/test_build_jobs.py::test_without_a_worker_the_request_builds_the_edition` **(0014)**, `::test_without_a_worker_rechecks_still_apply` **(0014)** |
 
 ## 2. 에이전트 ZIP을 다시 가져오면 바이트가 같고 다이제스트도 같다
 

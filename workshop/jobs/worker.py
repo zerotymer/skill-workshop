@@ -57,11 +57,14 @@ class Worker:
         self.standalone = standalone
         self.stopping = threading.Event()
 
-    def run_once(self) -> Job | None:
-        """Claim and run at most one job. Returns the job as recorded, or None if idle."""
+    def run_once(self, pk: int | None = None) -> Job | None:
+        """Claim and run at most one job (only job `pk` if given).
+
+        Returns the job as recorded, or None if nothing was claimed.
+        """
         if self.standalone:
             close_old_connections()
-        job = queue.claim(self.worker_id, self.lease_seconds)
+        job = queue.claim(self.worker_id, self.lease_seconds, pk=pk)
         if job is None:
             return None
         logger.info("worker %s running %s (attempt %s)", self.worker_id, job, job.attempts)
@@ -116,3 +119,13 @@ def run_pending(limit: int = 100) -> list[Job]:
             break
         done.append(job)
     return done
+
+
+def run_inline(job: Job) -> Job:
+    """Run one queued job now, in this process (the baseline without a worker).
+
+    Uses the same claim, handler and result recording as a worker, so a job that is
+    already running elsewhere or not yet due is left alone.
+    """
+    worker = Worker(worker_id=f"inline:{default_worker_id()}", heartbeat=False, standalone=False)
+    return worker.run_once(pk=job.pk) or Job.objects.get(pk=job.pk)

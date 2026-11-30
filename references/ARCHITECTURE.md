@@ -23,7 +23,7 @@ Scope: the smallest deployment that satisfies SPEC §9 acceptance criteria 1–1
 ```
 
 - Two processes only: Django and PostgreSQL. No Redis, Celery or object storage.
-- Long work runs on a background worker (SPEC §10 BL-02, `workshop/jobs`): a PostgreSQL job table, `manage.py run_worker`, renewable leases. Edition builds are the first job kind; requests only queue them. Runtime evaluations (`workshop/evaluations`) run candidates in disposable Docker containers.
+- Long work runs on a background worker (SPEC §10 BL-02, `workshop/jobs`): a PostgreSQL job table, `manage.py run_worker`, renewable leases. Edition builds are the first job kind. With a separate worker (`WORKER_ENABLED`), requests only queue them. Without one, the Django + PostgreSQL baseline, the request runs that one job inline with the same claim and handler, so the worker stays optional (SPEC §9 criterion 1). Evaluations and outbound hooks need a worker; `manage.py check` warns (`jobs.W001`). Runtime evaluations (`workshop/evaluations`) run candidates in disposable Docker containers.
 - Adapters stay thin. Web, REST and MCP call the same service functions so permissions and results cannot diverge.
 
 ## 2. Modules
