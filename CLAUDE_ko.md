@@ -4,7 +4,7 @@
 
 ## 프로젝트 상태
 
-Skill Workshop은 Agent Skills 패키지를 게시·버전 관리·번역·배포하는 서비스다. **아직 애플리케이션 코드가 없으므로** 빌드·린트·테스트 명령도 없다. 설계는 `references/SPEC.md`(영어)와 `references/SPEC_ko.md`(한국어)에 있다. 두 파일은 번역 쌍이므로 함께 수정한다. 무엇이든 설계하거나 구현하기 전에 관련 SPEC 절을 읽는다.
+Skill Workshop은 Agent Skills 패키지를 게시·버전 관리·번역·배포하는 서비스다. **아직 애플리케이션 코드가 없으므로** 빌드·린트·테스트 명령도 없다. 설계는 `references/SPEC.md`(영어)와 `references/SPEC_ko.md`(한국어)에 있다. 두 파일은 번역 쌍이므로 함께 수정한다. 무엇이든 설계하거나 구현하기 전에 관련 SPEC 절을 읽는다. `references/ARCHITECTURE_ko.md`(영어판 `ARCHITECTURE.md`)에 선택한 최소 아키텍처, 모듈 경계, 마일스톤, 결정 사항이 있다. 이를 따르고, 결정이 바뀌면 두 파일을 함께 고친다.
 
 예정 스택(SPEC §1, §8): 최소 배포는 Django 애플리케이션 하나와 PostgreSQL이며, 인가 서버는 Django OAuth Toolkit을 쓴다. Gitea, 기계 번역, 백그라운드 워커, Caddy 리버스 프록시는 선택 통합(SPEC §10 백로그)이며 기본 요구 사항으로 만들지 않는다.
 
