@@ -46,6 +46,7 @@ INSTALLED_APPS = [
     "workshop.api",
     "workshop.mcp",
     "workshop.oauth",
+    "workshop.jobs",
 ]
 
 MIDDLEWARE = [

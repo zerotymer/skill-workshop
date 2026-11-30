@@ -10,6 +10,7 @@ from django.test import Client
 from django.urls import reverse
 
 from workshop.editions.models import ReaderEdition
+from workshop.jobs.worker import run_pending
 
 
 def tiny_png() -> bytes:
@@ -71,8 +72,11 @@ def review_summary(client, revision, path, decision="approve"):
 
 
 def build(client, revision) -> ReaderEdition:
+    """Queue the build through the web, then let the background worker run it."""
     response = client.post(editor_url("edition_build", revision))
     assert response.status_code == 302, response.content.decode()
+    for job in run_pending():
+        assert job.status == "succeeded", job.error
     return ReaderEdition.objects.filter(revision=revision, locale="ko").order_by("-id").first()
 
 
