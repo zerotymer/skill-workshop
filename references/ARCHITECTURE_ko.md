@@ -40,7 +40,8 @@
 ## 3. 데이터 모델 핵심
 
 - **Blob:** 기본키는 `sha256`, 내용은 `bytea`. 업로드 크기 한도로 크기를 제한한다.
-- **PackageRevision:** 기본키는 `digest`이며, 같은 트리는 기존 행을 재사용한다. RevisionFile에는 `(revision, path)` 유니크 제약을 둔다.
+- **스킬 이름:** SPEC §5가 스킬을 `/skills/{name}`으로 가리키므로 전역에서 유일하다.
+- **PackageRevision:** `(skill, digest)`가 유일하므로 리비전은 항상 소유 스킬을 거쳐 찾는다. 같은 트리는 기존 행을 재사용한다. RevisionFile에는 `(revision, path)` 유니크 제약을 둔다.
 - **Skill:** `published_revision` 포인터를 가진다. 게시와 롤백은 한 서비스가 한 트랜잭션으로 처리한다. `select_for_update`로 잠그고, 기대하는 현재 다이제스트와 비교하고(불일치 시 409), 승인과 권한을 다시 확인하고, 포인터를 옮기고, ReleaseEvent를 추가한다.
 - **Approval:** 다이제스트에 묶인다. 후보 편집자와 승인자를 비교해 자기 승인을 막는다.
 - **ReaderEdition:** `(revision, locale)`마다 현재 포인터가 하나 있으며, 전체 내보내기를 빌드·검증한 뒤에만 바꾼다. 과거 에디션은 보존한다.

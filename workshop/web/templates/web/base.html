@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Skill Workshop{% endblock %}</title>
+  <style>
+    body { font: 15px/1.5 system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #1f2328; }
+    code { font: 13px ui-monospace, monospace; word-break: break-all; }
+    table { border-collapse: collapse; width: 100%; } th, td { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid #d0d7de; vertical-align: top; }
+    .errors { background: #fff1f0; border: 1px solid #ffa39e; padding: .5rem 1rem; }
+    form.inline { display: inline; } header { display: flex; justify-content: space-between; align-items: baseline; }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="{% url 'web:skill_list' %}"><strong>Skill Workshop</strong></a>
+    {% if user.is_authenticated %}
+      <form class="inline" method="post" action="{% url 'logout' %}">{% csrf_token %}{{ user.get_username }} <button>Log out</button></form>
+    {% endif %}
+  </header>
+  {% block content %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,27 @@
+{% extends "web/base.html" %}
+{% block content %}
+<h1>Skills</h1>
+<table>
+  <tr><th>Name</th><th>Workspace</th><th>Current release</th></tr>
+  {% for skill in skills %}
+  <tr>
+    <td><a href="{% url 'web:skill_detail' skill.name %}">{{ skill.name }}</a></td>
+    <td>{{ skill.workspace.slug }}</td>
+    <td>{% if skill.published_revision %}<code>{{ skill.published_revision.digest }}</code>{% else %}—{% endif %}</td>
+  </tr>
+  {% empty %}
+  <tr><td colspan="3">No skills yet.</td></tr>
+  {% endfor %}
+</table>
+
+<h2>New skill</h2>
+{% if workspaces %}
+<form method="post" action="{% url 'web:skill_create' %}">{% csrf_token %}
+  <select name="workspace">{% for w in workspaces %}<option value="{{ w.slug }}">{{ w.name }}</option>{% endfor %}</select>
+  <input name="name" placeholder="skill-name" required pattern="[^/]+">
+  <button>Create</button>
+</form>
+{% else %}
+<p>Create a workspace in the admin first.</p>
+{% endif %}
+{% endblock %}
