@@ -1,0 +1,39 @@
+{% extends "web/base.html" %}
+{% block title %}Hooks · {{ workspace.name }} · Skill Workshop{% endblock %}
+{% block content %}
+<h1>Hooks: {{ workspace.name }} <code>{{ workspace.slug }}</code></h1>
+<p>Hooks notify an approved destination about release events. Definitions are versioned; a
+Reviewer approves a version and a Maintainer activates it. Hooks live outside skill packages,
+so changing them never changes a package digest. (Delivery arrives with BL-04.)</p>
+
+{% if errors %}
+<div class="errors"><strong>Not accepted</strong><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>
+{% endif %}
+
+<table>
+  <tr><th>Name</th><th>Scope</th><th>Active version</th></tr>
+  {% for s in subscriptions %}
+  <tr><td><a href="{% url 'web:hook_detail' workspace.slug s.pk %}">{{ s.name }}</a></td>
+      <td>{{ s.scope_label }}</td>
+      <td>{% if s.active_version %}v{{ s.active_version.number }} ({{ s.active_version.event_type }}){% else %}disabled{% endif %}</td></tr>
+  {% empty %}
+  <tr><td colspan="3">No hooks you can see.</td></tr>
+  {% endfor %}
+</table>
+
+{% if can_workspace_hook or skills %}
+<h2>New hook</h2>
+<form method="post" action="{% url 'web:hook_create' workspace.slug %}">{% csrf_token %}
+  <p><input name="name" placeholder="Name" required>
+  <select name="skill">
+    {% if can_workspace_hook %}<option value="">whole workspace</option>{% endif %}
+    {% for s in skills %}<option value="{{ s.name }}">skill: {{ s.name }}</option>{% endfor %}
+  </select>
+  <select name="event_type">{% for e in events %}<option value="{{ e.name }}">{{ e.name }}</option>{% endfor %}</select></p>
+  <p><input name="url" placeholder="https://hooks.example.com/workshop" size="50" required>
+  <input name="timeout_seconds" placeholder="timeout (s)" size="8"></p>
+  <button>Create</button>
+</form>
+<p class="meta">Approved destinations: {% for o in allowed %}<code>{{ o }}</code> {% empty %}none (set HOOK_ALLOWED_DESTINATIONS){% endfor %}</p>
+{% endif %}
+{% endblock %}

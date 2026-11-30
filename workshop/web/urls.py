@@ -1,6 +1,6 @@
 from django.urls import path, register_converter
 
-from . import access_views, edition_views, views
+from . import access_views, edition_views, hook_views, views
 
 
 class DigestConverter:
@@ -23,6 +23,32 @@ urlpatterns = [
     path("workspaces/new", access_views.workspace_create, name="workspace_create"),
     path("workspaces/<slug:slug>/access", access_views.workspace_access, name="workspace_access"),
     path("workspaces/<slug:slug>/grants/add", access_views.grant_add, name="grant_add"),
+    path("workspaces/<slug:slug>/hooks", hook_views.hooks_list, name="hooks_list"),
+    path("workspaces/<slug:slug>/hooks/new", hook_views.hook_create, name="hook_create"),
+    path("workspaces/<slug:slug>/hooks/<int:pk>", hook_views.hook_detail, name="hook_detail"),
+    path(
+        "workspaces/<slug:slug>/hooks/<int:pk>/versions",
+        hook_views.hook_version,
+        name="hook_version",
+    ),
+    path(
+        "workspaces/<slug:slug>/hooks/<int:pk>/dry-run",
+        hook_views.hook_dry_run,
+        name="hook_dry_run",
+    ),
+    path(
+        "workspaces/<slug:slug>/hooks/<int:pk>/review", hook_views.hook_review, name="hook_review"
+    ),
+    path(
+        "workspaces/<slug:slug>/hooks/<int:pk>/activate",
+        hook_views.hook_activate,
+        name="hook_activate",
+    ),
+    path(
+        "workspaces/<slug:slug>/hooks/<int:pk>/disable",
+        hook_views.hook_disable,
+        name="hook_disable",
+    ),
     path("workspaces/<slug:slug>/grants/revoke", access_views.grant_revoke, name="grant_revoke"),
     path("workspaces/<slug:slug>/teams/new", access_views.team_create, name="team_create"),
     path(

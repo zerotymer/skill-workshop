@@ -29,6 +29,7 @@ class Action(StrEnum):
     READ_CANDIDATE = "read_candidate"  # drafts and unpublished frozen revisions
     IMPORT = "import"
     EDIT_TRANSLATION = "edit_translation"  # summaries and building reader editions
+    EDIT_HOOK = "edit_hook"  # hook subscriptions and their versions
     FREEZE = "freeze"  # submit for review
     REVIEW = "review"
     PUBLISH = "publish"  # publish an approved revision or roll back
@@ -41,6 +42,7 @@ ALLOWED_ROLES: dict[Action, frozenset[str]] = {
     Action.READ_CANDIDATE: frozenset({Role.AUTHOR, Role.REVIEWER, Role.MAINTAINER}),
     Action.IMPORT: frozenset({Role.AUTHOR}),
     Action.EDIT_TRANSLATION: frozenset({Role.AUTHOR}),
+    Action.EDIT_HOOK: frozenset({Role.AUTHOR}),
     Action.FREEZE: frozenset({Role.AUTHOR}),
     Action.REVIEW: frozenset({Role.REVIEWER}),
     Action.PUBLISH: frozenset({Role.MAINTAINER}),
@@ -231,3 +233,16 @@ def visible_current_release(actor, skill: Skill) -> PackageRevision | None:
     if visible_revisions(actor, skill).filter(pk=skill.published_revision_id).exists():
         return skill.published_revision
     return None
+
+
+def can_in_scope(actor, action: Action, workspace: Workspace, skill: Skill | None) -> bool:
+    """A skill-scoped object follows the skill's roles; a workspace-scoped one needs
+    workspace-level roles (a skill grant never reaches workspace-wide objects)."""
+    if skill is not None:
+        return can(actor, action, skill)
+    return bool(workspace_roles(actor, workspace) & ALLOWED_ROLES[action])
+
+
+def require_in_scope(actor, action: Action, workspace: Workspace, skill: Skill | None) -> None:
+    if not can_in_scope(actor, action, workspace, skill):
+        raise Forbidden(action)

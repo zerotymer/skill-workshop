@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     "workshop.mcp",
     "workshop.oauth",
     "workshop.jobs",
+    "workshop.hooks",
 ]
 
 MIDDLEWARE = [
@@ -209,3 +210,9 @@ REST_FRAMEWORK = {
 # Allowing http redirect URIs is a deliberate decision (see OAUTH2_PROVIDER above), so its
 # RFC 9700 deployment warning is silenced instead of being left as noise.
 SILENCED_SYSTEM_CHECKS = ["oauth2_provider.W008"]
+
+# Outbound hook destinations an administrator has approved (SPEC §10 hook contract):
+# origins such as "https://hooks.example.com", comma-separated. Empty approves none.
+HOOK_ALLOWED_DESTINATIONS = [
+    o.strip().rstrip("/") for o in env("HOOK_ALLOWED_DESTINATIONS", "").split(",") if o.strip()
+]

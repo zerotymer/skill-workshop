@@ -4,7 +4,7 @@
 <h1>Workspaces</h1>
 <ul>
   {% for w, is_owner in workspaces %}
-  <li>{{ w.name }} <code>{{ w.slug }}</code>{% if is_owner %} · <a href="{% url 'web:workspace_access' w.slug %}">Manage access</a>{% endif %}</li>
+  <li>{{ w.name }} <code>{{ w.slug }}</code>{% if is_owner %} · <a href="{% url 'web:workspace_access' w.slug %}">Manage access</a>{% endif %} · <a href="{% url 'web:hooks_list' w.slug %}">Hooks</a></li>
   {% empty %}
   <li>You have no workspaces.</li>
   {% endfor %}
