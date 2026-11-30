@@ -46,18 +46,19 @@ def enqueue(kind: str, payload: dict, input_digest: str, requested_by, *, max_at
         return active.get()
 
 
-def claim(worker_id: str, lease_seconds: float, *, now: datetime | None = None) -> Job | None:
+def claim(
+    worker_id: str, lease_seconds: float, *, now: datetime | None = None, pk: int | None = None
+) -> Job | None:
+    """Claim one runnable job; with `pk`, only that job (for running it inline)."""
     now = _now(now)
     with transaction.atomic():
-        job = (
-            Job.objects.select_for_update(skip_locked=True)
-            .filter(
-                Q(status=Job.Status.QUEUED, available_at__lte=now)
-                | Q(status=Job.Status.RUNNING, lease_expires_at__lt=now)
-            )
-            .order_by("available_at", "id")
-            .first()
+        runnable = Job.objects.select_for_update(skip_locked=True).filter(
+            Q(status=Job.Status.QUEUED, available_at__lte=now)
+            | Q(status=Job.Status.RUNNING, lease_expires_at__lt=now)
         )
+        if pk is not None:
+            runnable = runnable.filter(pk=pk)
+        job = runnable.order_by("available_at", "id").first()
         if job is None:
             return None
         if job.attempts >= job.max_attempts:
@@ -66,7 +67,7 @@ def claim(worker_id: str, lease_seconds: float, *, now: datetime | None = None) 
             job.error = job.error or "lease expired on the final attempt"
             job.lease_owner, job.lease_expires_at, job.finished_at = "", None, now
             job.save()
-            return claim(worker_id, lease_seconds, now=now)
+            return claim(worker_id, lease_seconds, now=now, pk=pk)
         job.status = Job.Status.RUNNING
         job.attempts += 1
         job.lease_owner = worker_id

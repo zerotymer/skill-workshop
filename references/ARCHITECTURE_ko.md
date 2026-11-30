@@ -23,7 +23,7 @@
 ```
 
 - 프로세스는 Django와 PostgreSQL 두 개뿐이다. Redis, Celery, 객체 저장소는 쓰지 않는다.
-- 오래 걸리는 작업은 백그라운드 워커(SPEC §10 BL-02, `workshop/jobs`)에서 처리한다. PostgreSQL 작업 테이블, `manage.py run_worker`, 갱신 가능한 임대를 쓴다. 첫 작업 종류는 에디션 빌드이며, 요청은 작업을 등록만 한다. 실행 평가(`workshop/evaluations`)는 후보를 일회용 Docker 컨테이너에서 실행한다.
+- 오래 걸리는 작업은 백그라운드 워커(SPEC §10 BL-02, `workshop/jobs`)에서 처리한다. PostgreSQL 작업 테이블, `manage.py run_worker`, 갱신 가능한 임대를 쓴다. 첫 작업 종류는 에디션 빌드다. 별도 워커가 있으면(`WORKER_ENABLED`) 요청은 등록만 한다. 없으면(Django + PostgreSQL 기본 배포) 요청이 같은 선점·핸들러로 그 작업 하나만 바로 실행하므로, 워커는 계속 선택 사항이다(SPEC §9 기준 1). 실행 평가와 외부 훅 전송은 워커가 필요하며, `manage.py check`가 경고한다(`jobs.W001`). 실행 평가(`workshop/evaluations`)는 후보를 일회용 Docker 컨테이너에서 실행한다.
 - 어댑터는 얇게 유지한다. web, REST, MCP가 같은 서비스 함수를 호출해야 권한과 결과가 어긋나지 않는다.
 
 ## 2. 모듈

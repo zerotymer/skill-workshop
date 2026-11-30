@@ -278,17 +278,27 @@ BUILD_JOB = "edition.build"
 
 
 def enqueue_build(actor, revision: PackageRevision, locale: str):
-    """Queue an edition build for the worker (SPEC §10 BL-02), pinned to today's inputs."""
+    """Queue an edition build pinned to today's inputs (SPEC §10 BL-02).
+
+    With a separate worker (`WORKER_ENABLED`) the request only queues it. Without one,
+    the Django + PostgreSQL baseline, the same job runs right away in this request.
+    """
+    from django.conf import settings
+
     from workshop.jobs.queue import enqueue
+    from workshop.jobs.worker import run_inline
 
     require(actor, Action.EDIT_TRANSLATION, revision.skill)
     check_locale(locale)
-    return enqueue(
+    job = enqueue(
         BUILD_JOB,
         {"revision": revision.pk, "locale": locale},
         build_inputs_digest(revision, locale),
         actor,
     )
+    if not settings.WORKER_ENABLED:
+        job = run_inline(job)
+    return job
 
 
 def build_jobs(revision: PackageRevision, locale: str):

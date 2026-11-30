@@ -55,7 +55,7 @@
 <h2>Editions</h2>
 {% if can.edit_translation %}
 <form method="post" action="{% url 'web:edition_build' skill.name revision.digest locale %}">{% csrf_token %}<button>Build edition from approved summaries</button></form>
-<p class="meta">Builds run on the background worker (<code>manage.py run_worker</code>).</p>
+<p class="meta">{% if worker_enabled %}Builds run on the background worker (<code>manage.py run_worker</code>); this page shows their status.{% else %}Builds run when you press the button (no background worker is configured).{% endif %}</p>
 {% endif %}
 {% if jobs %}
 <table>

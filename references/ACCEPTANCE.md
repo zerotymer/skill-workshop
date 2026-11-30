@@ -15,7 +15,7 @@ Last audit: instruction 0013 (2026-11-30). Tests that close gaps found by that a
 | Publish a package with two nested references (`references/guide/setup.md`, `references/api/index.md`) | `editions/conftest.py::published`, `editions/test_m4.py::test_ac1_publish_summarize_and_download_both_exports` |
 | Add a Korean summary, review it, build and publish the edition | same test (`korean_edition`, `publish_edition`) |
 | Download the agent ZIP and the HTML export | same test |
-| Django and PostgreSQL only | The suite needs only the compose PostgreSQL. Edition builds run on the background worker, which is the same Django code (`manage.py run_worker`, or `run_pending()` in tests) and needs no other service |
+| Django and PostgreSQL only: no worker needed | The suite needs only the compose PostgreSQL. Without `WORKER_ENABLED` the build request builds the edition itself: `editions/test_build_jobs.py::test_without_a_worker_the_request_builds_the_edition` **(0014)**, `::test_without_a_worker_rechecks_still_apply` **(0014)** |
 
 ## 2. Re-importing the agent ZIP is byte-identical with the same digest
 

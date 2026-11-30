@@ -1,0 +1,105 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Test settings only; production reads real values from its own environment.
+  DJANGO_DEBUG: "true"
+  POSTGRES_DB: workshop
+  POSTGRES_USER: workshop
+  POSTGRES_PASSWORD: workshop
+  POSTGRES_HOST: localhost
+  POSTGRES_PORT: "5432"
+  # Never send CLI telemetry from tests.
+  DISABLE_TELEMETRY: "1"
+  DO_NOT_TRACK: "1"
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - run: uv sync --locked
+      - run: uv run ruff check --output-format github
+      - run: uv run ruff format --check
+
+  test:
+    # The whole suite. GitHub-hosted runners have npx and Docker, so the `cli`
+    # (skills CLI) and `docker` (evaluation containers) tests run here as well.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: workshop
+          POSTGRES_USER: workshop
+          POSTGRES_PASSWORD: workshop
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U workshop -d workshop"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - run: uv sync --locked
+      - run: uv run python manage.py check
+      - run: uv run python manage.py makemigrations --check --dry-run
+      - run: uv run pytest -ra
+
+  e2e:
+    # Tests that need extra tools: Caddy for the reverse proxy (BL-01) and Playwright
+    # Chromium for the offline export (criterion 5).
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: workshop
+          POSTGRES_USER: workshop
+          POSTGRES_PASSWORD: workshop
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U workshop -d workshop"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - run: uv sync --locked
+      - name: Install Caddy
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y caddy fonts-noto-cjk
+          sudo systemctl disable --now caddy || true
+      - run: uv run playwright install --with-deps chromium
+      - name: Proxy and browser tests (must not be skipped)
+        run: uv run pytest -ra -m "proxy or browser" -p no:cacheprovider 2>&1 | tee e2e.log; test "${PIPESTATUS[0]}" -eq 0
+        shell: bash
+      - name: Fail if any e2e test was skipped
+        run: "! grep -E '^SKIPPED' e2e.log"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-screenshots
+          path: .output/browser/
+          if-no-files-found: ignore
