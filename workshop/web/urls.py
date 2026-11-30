@@ -36,6 +36,7 @@ urlpatterns = [
     path("skills/<str:name>/publish", views.skill_publish, name="skill_publish"),
     path("skills/<str:name>/rollback", views.skill_rollback, name="skill_rollback"),
     path("skills/<str:name>/review", views.skill_review, name="skill_review"),
+    path("skills/<str:name>/visibility", views.skill_visibility, name="skill_visibility"),
     path(
         "skills/<str:name>/versions/<digest:digest>/manifest",
         views.version_manifest,

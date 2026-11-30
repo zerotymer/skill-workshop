@@ -67,7 +67,15 @@ Scope: the smallest deployment that satisfies SPEC §9 acceptance criteria 1–1
 
 ## 5. REST API
 
-Django REST Framework under `/api`, authenticated with DOT's DRF integration plus the JWT validation above. Views call `services` and `access`; serializers do not contain business rules.
+Django REST Framework under `/api`, authenticated only by Bearer JWT (`workshop/api/auth.py`; never the session, never a query-string token). Views call `services` and `access`; serializers do not contain business rules.
+
+As built in M5:
+- **Token issuance.** `workshop/oauth/tokens.py` is DOT's `ACCESS_TOKEN_GENERATOR`. DOT settles the RFC 8707 resource only when it saves the token, after generation, so the generator resolves it itself and requires exactly one of `{origin}/api` or `{origin}/mcp` (`invalid_target` otherwise). `REFRESH_TOKEN_GENERATOR` is set explicitly; without it oauthlib would reuse the JWT generator for refresh tokens. `OIDC_ISS_ENDPOINT` pins the RFC 9207 `iss` in authorization responses to the metadata issuer. The token endpoint is wrapped so JSON errors carry `application/json`.
+- **Verification.** `workshop/oauth/resource.py` (shared with MCP) checks RS256 signature, issuer, exact audience and expiry, then that the token is still stored (so revocation and refresh-family revocation take effect immediately), then that the subject is an active user. Tokens are stored hashed (RFC 9700 token storage).
+- **Order of checks.** No or bad token → 401 with `WWW-Authenticate: Bearer resource_metadata=...`; missing scope → 403 `insufficient_scope`; then policy: 404 for invisible, 403 for forbidden. Anonymous callers may read public content; anything else is 401 for them, whether it exists or not.
+- **Scopes.** `skills:read` (reads), `drafts:write` (import, freeze), `reviews:approve`, `releases:publish` (publish, rollback, visibility).
+- **Service identities.** A `ServiceIdentity` user never holds Owner, Reviewer or Maintainer powers, and its client-credentials client cannot request `reviews:approve` or `releases:publish`. Client-credentials tokens carry the client's registered user as `sub`. `manage.py create_service_identity` creates the user, its grant and the client.
+- **Public visibility.** `PackageRevision.is_public` with append-only `VisibilityEvent`; only ever-published revisions can be made public. Public revisions, their files and their published editions are visible to everyone across web and REST. Release history shown to a caller omits revisions they cannot see and masks invisible previous digests.
 
 ## 6. MCP
 
@@ -112,3 +120,6 @@ Streamable HTTP at `/mcp` with three tools: `search_skills` (permission filter a
 | Skill names | ASCII `[a-z0-9-]`, 1–64 characters, plus the `skills-ref` rules | Final (M3) |
 | Ownership | Owner administers access only; content needs a content role. Owners are users, not teams | Final (M3) |
 | Translation review | Two steps: summary content approval, then edition digest approval | Final (M4) |
+| Token revocation | Resource servers also require the token to be stored, so revocation is immediate | Final (M5) |
+| Service identities | Marked users that never approve, publish or administer; no publish scopes for their clients | Final (M5) |
+| Redirect URI schemes | `http` and `https` both allowed; HTTPS is enforced by the reverse proxy layer (BL-01), not the application. Loopback ports follow RFC 8252 | Final (M5) |

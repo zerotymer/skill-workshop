@@ -84,6 +84,8 @@ class PackageRevision(models.Model):
     )
     # Users who edited this tree; they may not approve it (SPEC §6).
     contributors = models.ManyToManyField(settings.AUTH_USER_MODEL, related_name="+", blank=True)
+    # Explicit public release (SPEC §7), independent of publication. New revisions are private.
+    is_public = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["-created_at"]
@@ -184,3 +186,20 @@ class Review(models.Model):
 
     def delete(self, *args, **kwargs):
         raise AppendOnlyError("reviews cannot be deleted")
+
+
+class VisibilityEvent(AppendOnlyModel):
+    """Audit record of every public release or withdrawal of a revision (SPEC §7)."""
+
+    revision = models.ForeignKey(
+        PackageRevision, on_delete=models.PROTECT, related_name="visibility_events"
+    )
+    public = models.BooleanField()
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"{'public' if self.public else 'withdrawn'} {self.revision.digest}"

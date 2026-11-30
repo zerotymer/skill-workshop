@@ -119,6 +119,70 @@ PACKAGE_ARCHIVE_LIMITS = {
     "max_total_bytes": int(env("PACKAGE_MAX_TOTAL_BYTES", str(50 * 1024 * 1024))),
 }
 PACKAGE_UPLOAD_MAX_BYTES = int(env("PACKAGE_UPLOAD_MAX_BYTES", str(50 * 1024 * 1024)))
+# REST draft uploads read the ZIP from the request body.
+DATA_UPLOAD_MAX_MEMORY_SIZE = PACKAGE_UPLOAD_MAX_BYTES
 
 # Reader edition locales (SPEC §4). The first summaries are Korean.
 READER_LOCALES = [loc.strip() for loc in env("READER_LOCALES", "ko").split(",") if loc.strip()]
+
+# OAuth authorization server and resource servers (SPEC §8, references/ARCHITECTURE.md §4).
+# The issuer is the external origin; the resource URIs (and JWT audiences) hang off it.
+WORKSHOP_ORIGIN = env("WORKSHOP_ORIGIN", "http://localhost:8000").rstrip("/")
+OAUTH_ISSUER = WORKSHOP_ORIGIN
+API_RESOURCE = f"{WORKSHOP_ORIGIN}/api"
+MCP_RESOURCE = f"{WORKSHOP_ORIGIN}/mcp"
+OAUTH_RESOURCES = (API_RESOURCE, MCP_RESOURCE)
+OAUTH_SCOPES = {
+    "skills:read": "Read skills, packages, references and reader editions",
+    "drafts:write": "Import drafts and submit them for review",
+    "reviews:approve": "Approve or request changes on candidates",
+    "releases:publish": "Publish, roll back and change public visibility",
+}
+# Scopes a service identity (client credentials) may never hold.
+SERVICE_FORBIDDEN_SCOPES = ("reviews:approve", "releases:publish")
+
+OAUTH2_PROVIDER = {
+    "SCOPES": OAUTH_SCOPES,
+    "DEFAULT_SCOPES": ["skills:read"],
+    "ACCESS_TOKEN_EXPIRE_SECONDS": 600,
+    "REFRESH_TOKEN_EXPIRE_SECONDS": 30 * 24 * 3600,
+    "ACCESS_TOKEN_GENERATOR": "workshop.oauth.tokens.jwt_access_token",
+    # Must be explicit: without it oauthlib reuses the access-token generator for refresh tokens.
+    "REFRESH_TOKEN_GENERATOR": "oauthlib.oauth2.rfc6749.tokens.random_token_generator",
+    "OAUTH2_VALIDATOR_CLASS": "workshop.oauth.validators.WorkshopOAuth2Validator",
+    # The RFC 9207 `iss` in authorization responses must equal the metadata issuer.
+    "OIDC_ISS_ENDPOINT": OAUTH_ISSUER,
+    "PKCE_REQUIRED": True,
+    "ROTATE_REFRESH_TOKEN": True,
+    "REFRESH_TOKEN_REUSE_PROTECTION": True,
+    "REFRESH_TOKEN_GRACE_PERIOD_SECONDS": 0,
+    # http is allowed on purpose: HTTPS is enforced by the reverse proxy layer (SPEC §10
+    # BL-01), not by the application, and native clients use http loopback (RFC 8252).
+    "ALLOWED_REDIRECT_URI_SCHEMES": ["http", "https"],
+    # Audiences must match exactly, and tokens without one are rejected.
+    "RESOURCE_SERVER_TOKEN_RESOURCE_VALIDATOR": "workshop.oauth.tokens.exact_audience",
+    # RFC 9700 behavior and configuration gates.
+    "COMPLIANT_BCP_RFC9700_IMPLICIT_GRANT": True,
+    "COMPLIANT_BCP_RFC9700_PASSWORD_GRANT": True,
+    "COMPLIANT_BCP_RFC9700_PKCE_METHOD": True,
+    "COMPLIANT_BCP_RFC9700_ACCESS_TOKEN_TRANSPORT": True,
+    "COMPLIANT_BCP_RFC9700_AUTHZ_RESPONSE_ISS": True,
+    "COMPLIANT_BCP_RFC9700_TOKEN_STORAGE": True,
+    "COMPLIANT_BCP_RFC9700_REFRESH_TOKEN": True,
+    "COMPLIANT_BCP_RFC9700_REDIRECT_URI_SCHEME": False,  # see ALLOWED_REDIRECT_URI_SCHEMES
+    "COMPLIANT_BCP_RFC9700_REDIRECT_URI_MATCHING": True,
+    "COMPLIANT_BCP_RFC9700_PKCE_REQUIRED": True,
+}
+
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": ["workshop.api.auth.BearerJWTAuthentication"],
+    "DEFAULT_PERMISSION_CLASSES": ["workshop.api.permissions.TokenScope"],
+    "EXCEPTION_HANDLER": "workshop.api.errors.exception_handler",
+    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.LimitOffsetPagination",
+    "PAGE_SIZE": 50,
+    "UNAUTHENTICATED_USER": "django.contrib.auth.models.AnonymousUser",
+}
+
+# Allowing http redirect URIs is a deliberate decision (see OAUTH2_PROVIDER above), so its
+# RFC 9700 deployment warning is silenced instead of being left as noise.
+SILENCED_SYSTEM_CHECKS = ["oauth2_provider.W008"]

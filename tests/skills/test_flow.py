@@ -289,14 +289,22 @@ def test_anonymous_users_are_rejected_everywhere(skill, user):
     publish(authed, digest, None)
 
     anonymous = Client()
+    # The catalog is open to everyone but lists only public skills (none here).
+    catalog = anonymous.get(reverse("web:skill_list"))
+    assert catalog.status_code == 200 and NAME not in catalog.content.decode()
     gets = [
-        reverse("web:skill_list"),
         url("skill_detail"),
         url("version_manifest", digest=digest),
         url("version_package", digest=digest),
         url("version_file", digest=digest, path="SKILL.md"),
     ]
-    posts = [url("skill_import"), url("skill_freeze"), url("skill_publish"), url("skill_rollback")]
+    posts = [
+        url("skill_import"),
+        url("skill_freeze"),
+        url("skill_publish"),
+        url("skill_rollback"),
+        url("skill_visibility"),
+    ]
     for path in gets:
         response = anonymous.get(path)
         assert response.status_code == 302 and "/accounts/login/" in response["Location"], path

@@ -6,6 +6,7 @@ from pathlib import PurePosixPath
 
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.views import redirect_to_login
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, HttpResponseForbidden
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_GET, require_POST
@@ -40,6 +41,30 @@ def private(view):
     return wrapper
 
 
+def readable(view):
+    """Read view that also serves anonymous callers public content (SPEC §7).
+
+    Anonymous callers who hit anything else are sent to the login page, so they
+    cannot tell a private resource from a missing one.
+    """
+
+    @wraps(view)
+    def wrapper(request, *args, **kwargs):
+        try:
+            response = view(request, *args, **kwargs)
+        except (NotVisible, Forbidden) as exc:
+            if not request.user.is_authenticated:
+                return redirect_to_login(request.get_full_path())
+            if isinstance(exc, NotVisible):
+                raise Http404 from exc
+            response = HttpResponseForbidden()
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
+
+    return wrapper
+
+
 def _detail(request, skill, *, errors=(), status=200):
     user = request.user
     perms = policy.permissions(user, skill)
@@ -55,7 +80,7 @@ def _detail(request, skill, *, errors=(), status=200):
                 "is_contributor": any(c.pk == user.pk for c in revision.contributors.all()),
             }
         )
-    published = skill.published_revision
+    published = policy.visible_current_release(user, skill)
     published_editions = []
     if published is not None:
         for locale in settings.READER_LOCALES:
@@ -69,7 +94,7 @@ def _detail(request, skill, *, errors=(), status=200):
         "can": perms,
         "published": published,
         "rows": rows,
-        "events": skill.release_events.select_related("actor"),
+        "events": policy.visible_history(user, skill),
         "draft_paths": (
             sorted(skill.draft.files.values_list("path", flat=True))
             if perms[Action.READ_CANDIDATE]
@@ -81,7 +106,7 @@ def _detail(request, skill, *, errors=(), status=200):
     return render(request, "web/skill_detail.html", context, status=status)
 
 
-@private
+@readable
 @require_GET
 def skill_list(request):
     creatable = [
@@ -93,9 +118,12 @@ def skill_list(request):
         request,
         "web/skill_list.html",
         {
-            "skills": policy.visible_skills(request.user).select_related(
-                "published_revision", "workspace"
-            ),
+            "skills": [
+                (skill, policy.visible_current_release(request.user, skill))
+                for skill in policy.visible_skills(request.user)
+                .select_related("published_revision", "workspace")
+                .order_by("name")
+            ],
             "workspaces": creatable,
         },
     )
@@ -115,7 +143,7 @@ def skill_create(request):
     return redirect("web:skill_detail", name=skill.name)
 
 
-@private
+@readable
 @require_GET
 def skill_detail(request, name):
     return _detail(request, policy.get_visible_skill(request.user, name))
@@ -187,12 +215,24 @@ def skill_rollback(request, name):
     return _move(request, name, services.rollback)
 
 
+@private
+@require_POST
+def skill_visibility(request, name):
+    skill = policy.get_visible_skill(request.user, name)
+    revision = policy.get_visible_revision(request.user, skill, request.POST.get("digest", ""))
+    try:
+        services.set_public(request.user, revision, request.POST.get("public") == "true")
+    except services.NotPublishable as exc:
+        return _detail(request, skill, errors=[str(exc)], status=400)
+    return redirect("web:skill_detail", name=skill.name)
+
+
 def _visible_revision(request, name, digest):
     skill = policy.get_visible_skill(request.user, name)
     return policy.get_visible_revision(request.user, skill, digest)
 
 
-@private
+@readable
 @require_GET
 def version_manifest(request, name, digest):
     revision = _visible_revision(request, name, digest)
@@ -207,7 +247,7 @@ def version_manifest(request, name, digest):
     return HttpResponse(json.dumps(body, indent=2), content_type="application/json")
 
 
-@private
+@readable
 @require_GET
 def version_package(request, name, digest):
     revision = _visible_revision(request, name, digest)
@@ -217,7 +257,7 @@ def version_package(request, name, digest):
     return response
 
 
-@private
+@readable
 @require_GET
 def version_file(request, name, digest, path):
     revision = _visible_revision(request, name, digest)
