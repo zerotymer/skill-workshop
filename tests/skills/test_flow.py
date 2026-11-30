@@ -1,4 +1,7 @@
-"""M2 integration tests: SPEC §9 acceptance criteria 2, 3, 6 and 7 over the web adapter."""
+"""M2 integration tests: SPEC §9 acceptance criteria 2, 3, 6 and 7 over the web adapter.
+
+The acting user is an Author and Maintainer; a separate Reviewer approves each candidate.
+"""
 
 import io
 import json
@@ -8,10 +11,11 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 
-from workshop.accounts.models import Workspace
+from workshop.access import services as access
+from workshop.access.models import Role
 from workshop.domain.digest import package_digest
 from workshop.skills import services
-from workshop.skills.models import AppendOnlyError, ReleaseEvent, Skill
+from workshop.skills.models import AppendOnlyError, ReleaseEvent, Review, Skill
 
 pytestmark = pytest.mark.django_db
 
@@ -41,8 +45,12 @@ def make_zip(files, root=NAME, *, reverse_order=False):
 
 
 @pytest.fixture
-def user():
-    return get_user_model().objects.create_user("author")
+def user(make_user, workspace, grant):
+    author = make_user("author")
+    grant(author, Role.AUTHOR, workspace)
+    grant(author, Role.MAINTAINER, workspace)
+    grant(make_user("reviewer"), Role.REVIEWER, workspace)
+    return author
 
 
 @pytest.fixture
@@ -52,8 +60,7 @@ def client(client, user):
 
 
 @pytest.fixture
-def skill(user):
-    workspace = Workspace.objects.create(slug="team", name="Team")
+def skill(user, workspace):
     return services.create_skill(user, workspace, NAME)
 
 
@@ -65,10 +72,14 @@ def import_zip(client, files, **kwargs):
     return client.post(url("skill_import"), {"package": make_zip(files, **kwargs)})
 
 
-def freeze(client):
+def freeze(client, *, approve=True):
     response = client.post(url("skill_freeze"))
     assert response.status_code == 302, response.content.decode()
-    return Skill.objects.get(name=NAME).revisions.order_by("-created_at", "-id").first().digest
+    revision = Skill.objects.get(name=NAME).revisions.order_by("-created_at", "-id").first()
+    if approve:
+        reviewer = get_user_model().objects.get(username="reviewer")
+        services.review(reviewer, revision, Review.Decision.APPROVE)
+    return revision.digest
 
 
 def publish(client, digest, expected, *, view="skill_publish"):
@@ -95,12 +106,17 @@ def publish_initial(client, skill):
     return digest
 
 
-def test_create_skill_validates_name(client, skill):
-    Workspace.objects.create(slug="other", name="Other")
+def test_create_skill_validates_name(client, skill, user, owner, grant):
+    other = access.create_workspace(owner, "other", "Other")
+    grant(user, Role.AUTHOR, other)
     bad = client.post(reverse("web:skill_create"), {"workspace": "other", "name": "Bad_Name"})
     assert bad.status_code == 400
     dup = client.post(reverse("web:skill_create"), {"workspace": "other", "name": NAME})
     assert dup.status_code == 400
+    ascii_only = client.post(
+        reverse("web:skill_create"), {"workspace": "other", "name": "문서-도구"}
+    )
+    assert ascii_only.status_code == 400
     ok = client.post(reverse("web:skill_create"), {"workspace": "other", "name": "new-skill"})
     assert ok.status_code == 302
 
@@ -263,7 +279,7 @@ def test_unknown_skill_and_digest_are_404(client, skill):
     assert client.get(url("version_manifest", digest=digest)).status_code == 404
 
 
-def test_anonymous_users_are_rejected_everywhere(skill, user, django_user_model):
+def test_anonymous_users_are_rejected_everywhere(skill, user):
     from django.test import Client
 
     authed = Client()

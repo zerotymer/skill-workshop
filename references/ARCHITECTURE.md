@@ -43,7 +43,9 @@ Scope: the smallest deployment that satisfies SPEC §9 acceptance criteria 1–1
 - **Skill name:** globally unique, because SPEC §5 addresses skills as `/skills/{name}`.
 - **PackageRevision:** unique `(skill, digest)`, so a revision always resolves through its owning skill; an identical tree reuses the row. RevisionFile has a unique `(revision, path)` constraint.
 - **Skill:** holds the `published_revision` pointer. Publish and rollback share one service, in one transaction: `select_for_update`, compare the expected current digest (mismatch → 409), recheck approval and authorization, move the pointer, append a ReleaseEvent.
-- **Approval:** bound to a digest. The candidate's editors are compared with the approver to block self-approval.
+- **Review:** append-only, bound to one revision and so to its digest. A revision is approved when its latest review approves and that reviewer is not among the revision's contributors.
+- **Contributors:** each draft path records everyone who added or changed it, and the draft records who deleted paths. Freezing adds them to the revision, including when an identical tree reuses an existing revision, so editing and reverting still invalidates an approval. Re-importing identical bytes is not an edit.
+- **RoleGrant:** one role for one user or team, at workspace or skill scope. Owner grants go only to users at workspace scope, which keeps the last-Owner check simple. GrantEvent records grants, revocations and team membership changes.
 - **ReaderEdition:** one current pointer per `(revision, locale)`, switched only after the full export is built and validated. Earlier editions are retained.
 - **Public visibility:** a field separate from publication, with an audit event on every change.
 
@@ -103,3 +105,5 @@ Streamable HTTP at `/mcp` with three tools: `search_skills` (permission filter a
 | REST framework | Django REST Framework | Final |
 | MCP implementation | Official MCP Python SDK mounted under ASGI | Provisional, revisit at M6 |
 | Signing key | `.env` first; otherwise generate once and persist to `.keys/` | Final |
+| Skill names | ASCII `[a-z0-9-]`, 1–64 characters, plus the `skills-ref` rules | Final (M3) |
+| Ownership | Owner administers access only; content needs a content role. Owners are users, not teams | Final (M3) |

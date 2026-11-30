@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from django.conf import settings
 from django.db import transaction
 
-from workshop.access.policy import Action, require
+from workshop.access.policy import Action, Forbidden, require
 from workshop.domain.archive import ArchiveError, ArchiveLimits, read_zip, split_package_root
 from workshop.domain.digest import package_digest
 from workshop.domain.package import validate_package
@@ -24,6 +24,7 @@ from .models import (
     DraftFile,
     PackageRevision,
     ReleaseEvent,
+    Review,
     RevisionFile,
     Skill,
 )
@@ -53,6 +54,10 @@ class PublishConflict(RuntimeError):
 
 class NotPublishable(ValueError):
     """The target revision cannot be published or rolled back to."""
+
+
+class NotApproved(NotPublishable):
+    """The target digest has no valid approval."""
 
 
 @dataclass(frozen=True)
@@ -101,13 +106,29 @@ def import_zip(actor, skill: Skill, data: bytes) -> Draft:
 
 @transaction.atomic
 def replace_draft(actor, skill: Skill, files: Mapping[str, bytes]) -> Draft:
+    """Replace the draft tree, attributing every added, changed or deleted path to `actor`.
+
+    Unchanged files keep their contributors; a changed file keeps its earlier
+    contributors too, because its new content may still derive from theirs.
+    """
     require(actor, Action.IMPORT, skill)
     draft = Draft.objects.select_for_update().get(skill=skill)
-    draft.files.all().delete()
-    DraftFile.objects.bulk_create(
-        DraftFile(draft=draft, path=path, blob=_store_blob(content))
-        for path, content in files.items()
-    )
+    existing = {row.path: row for row in draft.files.all()}
+    removed = set(existing) - set(files)
+    if removed:
+        draft.files.filter(path__in=removed).delete()
+        draft.removal_contributors.add(actor)
+    for path, content in files.items():
+        blob = _store_blob(content)
+        row = existing.get(path)
+        if row is None:
+            row = DraftFile.objects.create(draft=draft, path=path, blob=blob)
+        elif row.blob_id == blob.sha256:
+            continue
+        else:
+            row.blob = blob
+            row.save(update_fields=["blob"])
+        row.contributors.add(actor)
     draft.updated_by = actor
     draft.save()
     return draft
@@ -144,7 +165,41 @@ def freeze(actor, skill: Skill) -> PackageRevision:
             RevisionFile(revision=revision, path=path, blob_id=blobs[path])
             for path in _sorted_paths(blobs)
         )
+    # A reused revision gains the new editors too, which can invalidate an approval.
+    editors = set(
+        DraftFile.contributors.through.objects.filter(draftfile__draft=draft).values_list(
+            "user_id", flat=True
+        )
+    )
+    editors |= set(draft.removal_contributors.values_list("pk", flat=True))
+    revision.contributors.add(*editors)
+    draft.removal_contributors.clear()
     return revision
+
+
+def latest_review(revision: PackageRevision) -> Review | None:
+    return revision.reviews.order_by("-created_at", "-id").first()
+
+
+def is_approved(revision: PackageRevision) -> bool:
+    """Approved when the latest review approves and its reviewer never edited the tree."""
+    review = latest_review(revision)
+    return bool(
+        review is not None
+        and review.decision == Review.Decision.APPROVE
+        and not revision.contributors.filter(pk=review.reviewer_id).exists()
+    )
+
+
+@transaction.atomic
+def review(actor, revision: PackageRevision, decision: str) -> Review:
+    """Record a review decision bound to this revision's digest."""
+    require(actor, Action.REVIEW, revision.skill)
+    if decision not in Review.Decision.values:
+        raise ValueError(f"unknown decision {decision!r}")
+    if decision == Review.Decision.APPROVE and revision.contributors.filter(pk=actor.pk).exists():
+        raise Forbidden("a contributor cannot approve a candidate they edited")
+    return Review.objects.create(revision=revision, reviewer=actor, decision=decision)
 
 
 def get_revision(skill: Skill, digest: str) -> PackageRevision:
@@ -152,8 +207,9 @@ def get_revision(skill: Skill, digest: str) -> PackageRevision:
 
 
 def _move_pointer(actor, skill: Skill, digest: str, expected: str | None, rollback: bool):
-    require(actor, Action.PUBLISH, skill)
     locked = Skill.objects.select_for_update().get(pk=skill.pk)
+    # Authorization and approval are checked inside the release transaction.
+    require(actor, Action.PUBLISH, locked)
     current = locked.published_revision.digest if locked.published_revision_id else None
     if current != (expected or None):
         raise PublishConflict(expected, current)
@@ -161,10 +217,11 @@ def _move_pointer(actor, skill: Skill, digest: str, expected: str | None, rollba
         target = PackageRevision.objects.get(skill=locked, digest=digest)
     except PackageRevision.DoesNotExist as exc:
         raise NotPublishable(f"no frozen revision {digest} for {skill.name}") from exc
-    if rollback and not locked.release_events.filter(new_digest=digest).exists():
-        raise NotPublishable(f"{digest} was never published")
-    # M3: recheck that `target` is approved and the actor may publish it, here,
-    # inside the release transaction.
+    if rollback:
+        if not locked.release_events.filter(new_digest=digest).exists():
+            raise NotPublishable(f"{digest} was never published")
+    elif not is_approved(target):
+        raise NotApproved(f"{digest} has no valid approval")
     locked.published_revision = target
     locked.save(update_fields=["published_revision"])
     ReleaseEvent.objects.create(

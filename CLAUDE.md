@@ -30,7 +30,7 @@ Python 3.14 managed with `uv`. Copy `.env.example` to `.env` first; settings rea
 - `uv run pytest`: all tests (integration tests need the compose PostgreSQL running). Single test: `uv run pytest tests/domain/test_digest.py::test_digests_match_fixed_vectors`.
 - `uv run ruff check` and `uv run ruff format`
 
-`workshop/domain/` must not import Django. Adapters resolve skills only through `workshop/access/policy.py` (`get_visible_skill`, `require`) and call `workshop/skills/services.py`; until M3 the policy is a temporary "any authenticated user" rule. The fixed digest vectors in `tests/domain/test_digest.py` must never be regenerated to make a test pass: a change there changes every revision ID. The JWT signing key comes from `JWT_SIGNING_KEY` or `JWT_SIGNING_KEY_FILE`; without either, `workshop/oauth/keys.py` generates one into `.keys/` on first use.
+`workshop/domain/` must not import Django. Adapters resolve skills, revisions and workspaces only through `workshop/access/policy.py` (`get_visible_*` raises `NotVisible` → 404, `require` raises `Forbidden` → 403) and call the services in `workshop/skills/services.py` and `workshop/access/services.py`, which check permissions again. Grants are read from the database on every call; never cache them on the user or session. The fixed digest vectors in `tests/domain/test_digest.py` must never be regenerated to make a test pass: a change there changes every revision ID. The JWT signing key comes from `JWT_SIGNING_KEY` or `JWT_SIGNING_KEY_FILE`; without either, `workshop/oauth/keys.py` generates one into `.keys/` on first use.
 
 ## Harness commands
 

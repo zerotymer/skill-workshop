@@ -4,6 +4,7 @@ Frontmatter and name rules come from the pinned `skills-ref` reference library.
 The canonical entry point is `SKILL.md` (uppercase only).
 """
 
+import re
 from collections.abc import Mapping
 from pathlib import PurePosixPath
 
@@ -15,6 +16,11 @@ from .links import check_links
 from .paths import PathError, check_unambiguous
 
 ENTRY_POINT = "SKILL.md"
+
+# Workshop policy, stricter than skills-ref (which allows any lowercase letter):
+# ASCII only, so names work in URLs and in `npx skills` discovery (SPEC §10 BL-05).
+SKILL_NAME_PATTERN = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+MAX_SKILL_NAME_LENGTH = 64
 
 
 def validate_package(name: str, files: Mapping[str, bytes]) -> list[str]:
@@ -47,5 +53,12 @@ def validate_package(name: str, files: Mapping[str, bytes]) -> list[str]:
 
 
 def validate_skill_name(name: str) -> list[str]:
-    """Name rules from `skills-ref`, checked before a skill is created."""
-    return validate_metadata({"name": name, "description": "-"}, PurePosixPath(name))
+    """Workshop ASCII name policy plus the `skills-ref` rules, checked before a skill is created."""
+    errors: list[str] = []
+    if not (0 < len(name) <= MAX_SKILL_NAME_LENGTH) or not SKILL_NAME_PATTERN.fullmatch(name):
+        errors.append(
+            f"skill name {name!r} must be 1-{MAX_SKILL_NAME_LENGTH} characters of a-z, 0-9 "
+            "and single hyphens, not starting or ending with a hyphen"
+        )
+    errors.extend(validate_metadata({"name": name, "description": "-"}, PurePosixPath(name)))
+    return errors
