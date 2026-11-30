@@ -1,0 +1,18 @@
+{% extends "web/base.html" %}
+{% block title %}Connect a client · Skill Workshop{% endblock %}
+{% block content %}
+<h1>Connect an MCP or CLI client</h1>
+<p>Anyone with an account can sign in from an agent or tool on their own machine. The client
+opens this site in your browser, you approve it, and it receives a short-lived token that carries
+only your own permissions. MCP always needs a token: there is no anonymous MCP access.</p>
+<table>
+  <tr><th>MCP server URL</th><td><code>{{ mcp_url }}</code></td></tr>
+  <tr><th>REST API URL</th><td><code>{{ api_url }}</code></td></tr>
+  <tr><th>Authorization server (issuer)</th><td><code>{{ issuer }}</code></td></tr>
+  <tr><th>OAuth client ID</th><td><code>{{ client_id }}</code> (public client, PKCE S256, no secret)</td></tr>
+  <tr><th>Redirect URIs</th><td>{% for uri in redirect_uris %}<code>{{ uri }}</code> {% endfor %}(any local port)</td></tr>
+  <tr><th>Scopes</th><td>{% for s in scopes %}<code>{{ s }}</code> {% endfor %}</td></tr>
+</table>
+<p>Most MCP clients find the authorization server on their own from the MCP URL; give them the
+client ID above if they ask for one.</p>
+{% endblock %}

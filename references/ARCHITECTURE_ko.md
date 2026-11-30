@@ -81,7 +81,12 @@ M5에서 구현한 내용:
 
 `/mcp`에서 Streamable HTTP로 도구 세 개를 제공한다. `search_skills`(페이지 나누기 전에 권한 필터 적용), `get_skill`(다이제스트 선택과 `SKILL.md`), `read_reference`.
 
-**잠정:** Django를 ASGI로 실행하고 공식 MCP Python SDK 앱을 `/mcp`에 마운트하며, Django 서비스는 `sync_to_async`로 호출한다. SDK 인증 연동이 위 JWT 검증과 맞는지 확인한 뒤 최종 확정한다. 대안은 Django 뷰에서 JSON-RPC를 직접 구현하는 것이다.
+**확정(M6):** 공식 MCP Python SDK(`mcp` 2.3.0, `MCPServer`)가 `/mcp`를 제공한다. `workshop/config/asgi.py`는 `/mcp`를 SDK의 Starlette 앱으로, lifespan도 그 앱으로 보내고(세션 관리자를 실행한다. Django에는 lifespan이 없다), 나머지는 Django로 보낸다. `uvicorn workshop.config.asgi:application`으로 실행한다.
+- **인증.** SDK의 bearer 미들웨어가 `WorkshopTokenVerifier`를 호출하고, 이 검증기는 REST와 같은 `workshop/oauth/resource.py`를 MCP audience로 감싼다. `AuthSettings`는 `skills:read`를 요구하고 토큰 resource를 확인한다. SDK가 401(`invalid_token`, `resource_metadata`)과 403(`insufficient_scope`)을 보내며, ASGI 래퍼가 SPEC §8 1단계처럼 401 헤더에 `scope="skills:read"`를 더한다.
+- **MCP 요청에는 항상 토큰이 필요하다.** MCP에는 익명 모드가 없다. 클라이언트는 401을 받아야 인가 절차를 찾는다. 공개 리비전은 권한이 없는 로그인 사용자도 MCP로 읽을 수 있지만, 익명 공개 읽기는 웹과 REST에서만 된다.
+- **계정이 있으면 누구나 토큰을 받는다.** 기본 공개 OAuth 클라이언트(`settings.PUBLIC_CLIENT_ID`, 기본값 `skill-workshop`)가 항상 있다. `workshop/oauth/clients.py`가 `migrate`할 때마다 만들거나 갱신한다. PKCE, 임의 포트의 루프백 리디렉트(`127.0.0.1`과 `localhost`, RFC 8252), 동의 화면을 쓰며, `PUBLIC_CLIENT_SCOPES`(기본값 `skills:read`)만 요청할 수 있다. 토큰에는 로그인한 사용자 본인의 권한만 담긴다. `/connect` 화면이 MCP URL과 client ID를 안내한다.
+- **도구**는 호출마다 토큰 주체를 사용자로 바꾸고 `workshop/mcp/queries.py`(동기, `sync_to_async`)로 읽으므로 권한을 호출마다 다시 확인한다. MCP는 보이면서 한 번이라도 게시된 리비전만 제공하고, 없는 것과 안 보이는 것은 같은 도구 오류를 낸다. 결과는 Pydantic 모델이라 클라이언트가 출력 스키마와 구조화된 내용을 받는다. 바이너리나 1 MiB를 넘는 파일은 REST를 안내하며 거절한다.
+- **전송.** 상태 없는 Streamable HTTP(서버에 세션 상태가 없어 워커를 여러 개 띄울 수 있다). DNS 리바인딩 방어는 `ALLOWED_HOSTS`와 `WORKSHOP_ORIGIN`의 호스트를 허용한다.
 
 ## 7. 리더 에디션과 내보내기
 
@@ -115,7 +120,8 @@ M5에서 구현한 내용:
 | 주제 | 결정 | 상태 |
 |---|---|---|
 | REST 프레임워크 | Django REST Framework | 확정 |
-| MCP 구현 | 공식 MCP Python SDK를 ASGI로 마운트 | 잠정, M6에서 재검토 |
+| MCP 구현 | 공식 MCP Python SDK를 ASGI로 마운트 | 확정(M6) |
+| MCP 접근 | 토큰 보유자만. 계정이 있으면 누구나 기본 공개 클라이언트로 읽기 토큰을 받는다 | 확정(M6) |
 | 서명 키 | `.env` 우선, 없으면 한 번 생성해 `.keys/`에 보관 | 확정 |
 | 스킬 이름 | ASCII `[a-z0-9-]`, 1~64자, `skills-ref` 규칙도 함께 적용 | 확정(M3) |
 | 소유권 | Owner는 접근 관리만 한다. 콘텐츠 작업에는 콘텐츠 역할이 필요하다. Owner는 팀이 아니라 사용자다 | 확정(M3) |

@@ -275,3 +275,21 @@ def version_file(request, name, digest, path):
     # Original files are never rendered as active content.
     response["Content-Security-Policy"] = "sandbox; default-src 'none'"
     return response
+
+
+@readable
+@require_GET
+def connect(request):
+    """How to connect an MCP or CLI client: no secrets, open to everyone."""
+    return render(
+        request,
+        "web/connect.html",
+        {
+            "mcp_url": settings.MCP_RESOURCE,
+            "api_url": settings.API_RESOURCE,
+            "issuer": settings.OAUTH_ISSUER,
+            "client_id": settings.PUBLIC_CLIENT_ID,
+            "redirect_uris": settings.PUBLIC_CLIENT_REDIRECT_URIS,
+            "scopes": settings.PUBLIC_CLIENT_SCOPES,
+        },
+    )
