@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     "workshop.oauth",
     "workshop.jobs",
     "workshop.hooks",
+    "workshop.evaluations",
 ]
 
 MIDDLEWARE = [
@@ -151,6 +152,7 @@ OAUTH_SCOPES = {
     "reviews:approve": "Approve or request changes on candidates",
     "releases:publish": "Publish, roll back and change public visibility",
     "events:write": "Report agent observations such as skill.invoked (service identities)",
+    "evaluations:run": "Request runtime evaluations of candidates",
 }
 # Scopes a service identity (client credentials) may never hold.
 SERVICE_FORBIDDEN_SCOPES = ("reviews:approve", "releases:publish")
@@ -224,3 +226,14 @@ HOOK_DELIVERY_MAX_ATTEMPTS = int(env("HOOK_DELIVERY_MAX_ATTEMPTS", "5"))
 HOOK_DELIVERY_BACKOFF_SECONDS = float(env("HOOK_DELIVERY_BACKOFF_SECONDS", "30"))
 # After a secret rotation the previous secret keeps signing for this long.
 HOOK_SECRET_ROTATION_GRACE_SECONDS = int(env("HOOK_SECRET_ROTATION_GRACE_SECONDS", "86400"))
+
+# Runtime evaluation (SPEC §10 BL-02): candidates run in disposable Docker containers
+# with profiles a Maintainer defines. Off by default; images must be allow-listed by
+# the operator (exact references such as "busybox:1.37"); empty allows none.
+EVALUATION_ENABLED = env_bool("EVALUATION_ENABLED", False)
+EVALUATION_ALLOWED_IMAGES = [
+    i.strip() for i in env("EVALUATION_ALLOWED_IMAGES", "").split(",") if i.strip()
+]
+EVALUATION_DOCKER = env("EVALUATION_DOCKER", "docker")
+EVALUATION_MAX_TIMEOUT_SECONDS = int(env("EVALUATION_MAX_TIMEOUT_SECONDS", "600"))
+EVALUATION_MAX_OUTPUT_BYTES = int(env("EVALUATION_MAX_OUTPUT_BYTES", "65536"))

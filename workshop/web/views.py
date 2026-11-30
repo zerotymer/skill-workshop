@@ -15,6 +15,7 @@ from workshop.access import policy
 from workshop.access.policy import Action, Forbidden, NotVisible
 from workshop.domain.package import validate_skill_name
 from workshop.editions import services as edition_services
+from workshop.evaluations import services as evaluation_services
 from workshop.hooks import adapters as hook_adapters
 from workshop.hooks import observations as hook_observations
 from workshop.skills import discovery, services
@@ -108,6 +109,15 @@ def _detail(request, skill, *, errors=(), status=200):
         ),
         "published_digests": set(skill.release_events.values_list("new_digest", flat=True)),
         "activity": hook_observations.activity(user, skill),
+        "evaluations": [
+            (e, evaluation_services.status(e))
+            for e in evaluation_services.visible_evaluations(user, skill)
+        ],
+        "evaluation_profiles": (
+            list(evaluation_services.profiles_for(skill))
+            if settings.EVALUATION_ENABLED and policy.can(user, Action.EVALUATE, skill)
+            else []
+        ),
         "observation_keys": list(hook_adapters.OBSERVATIONS),
         "errors": errors,
     }

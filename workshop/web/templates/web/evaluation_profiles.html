@@ -1,0 +1,36 @@
+{% extends "web/base.html" %}
+{% block title %}Evaluations · {{ workspace.name }} · Skill Workshop{% endblock %}
+{% block content %}
+<h1>Evaluation profiles: {{ workspace.name }} <code>{{ workspace.slug }}</code></h1>
+<p>A profile runs a candidate package, mounted read-only at <code>/skill</code>, in a disposable
+container with no network and no credentials. A final output line
+<code>WORKSHOP_RESULT {...}</code> is recorded as the result. Maintainers define profiles;
+profiles are never edited, only disabled and replaced.</p>
+{% if not enabled %}<p class="meta">Runtime evaluation is disabled on this server.</p>{% endif %}
+{% if errors %}
+<div class="errors"><strong>Not accepted</strong><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>
+{% endif %}
+<table>
+  <tr><th>Name</th><th>Scope</th><th>Image</th><th>Command</th><th>Limits</th><th>State</th><th></th></tr>
+  {% for p in profiles %}
+  <tr><td>{{ p.name }}</td><td><code>{{ p.scope_label }}</code></td><td><code>{{ p.image }}</code></td>
+      <td><code>{{ p.command|join:" " }}</code></td><td>{{ p.timeout_seconds }}s · {{ p.memory_mb }} MB</td>
+      <td>{{ p.enabled|yesno:"enabled,disabled" }}</td>
+      <td>{% if p.enabled %}<form class="inline" method="post" action="{% url 'web:evaluation_profile_disable' workspace.slug p.pk %}">{% csrf_token %}<button>Disable</button></form>{% endif %}</td></tr>
+  {% empty %}
+  <tr><td colspan="7">No profiles you can see.</td></tr>
+  {% endfor %}
+</table>
+{% if can_workspace or skills %}
+<h2>New profile</h2>
+<form method="post" action="{% url 'web:evaluation_profile_create' workspace.slug %}">{% csrf_token %}
+  <input name="name" placeholder="name" required>
+  <select name="skill">{% if can_workspace %}<option value="">whole workspace</option>{% endif %}{% for s in skills %}<option value="{{ s.name }}">skill: {{ s.name }}</option>{% endfor %}</select>
+  <select name="image">{% for i in allowed %}<option>{{ i }}</option>{% empty %}<option value="">(no approved images)</option>{% endfor %}</select>
+  <input name="command" placeholder="sh /skill/scripts/test.sh" size="40" required>
+  <input name="timeout_seconds" placeholder="60" size="5">
+  <input name="memory_mb" placeholder="256" size="5">
+  <button>Create</button>
+</form>
+{% endif %}
+{% endblock %}

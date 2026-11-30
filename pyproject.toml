@@ -27,6 +27,7 @@ markers = [
     "browser: needs Playwright Chromium (uv run playwright install chromium); skipped if missing",
     "proxy: runs Caddy and uvicorn as subprocesses; skipped if caddy is not installed",
     "cli: runs the pinned skills CLI through npx against uvicorn; skipped without npx",
+    "docker: runs evaluation containers; skipped without a usable Docker or the test image",
 ]
 
 [tool.ruff]

@@ -30,6 +30,7 @@ class Action(StrEnum):
     IMPORT = "import"
     EDIT_TRANSLATION = "edit_translation"  # summaries and building reader editions
     EDIT_HOOK = "edit_hook"  # hook subscriptions and their versions
+    EVALUATE = "evaluate"  # request a runtime evaluation of a candidate
     FREEZE = "freeze"  # submit for review
     REVIEW = "review"
     PUBLISH = "publish"  # publish an approved revision or roll back
@@ -43,6 +44,7 @@ ALLOWED_ROLES: dict[Action, frozenset[str]] = {
     Action.IMPORT: frozenset({Role.AUTHOR}),
     Action.EDIT_TRANSLATION: frozenset({Role.AUTHOR}),
     Action.EDIT_HOOK: frozenset({Role.AUTHOR}),
+    Action.EVALUATE: frozenset({Role.AUTHOR, Role.REVIEWER, Role.MAINTAINER}),
     Action.FREEZE: frozenset({Role.AUTHOR}),
     Action.REVIEW: frozenset({Role.REVIEWER}),
     Action.PUBLISH: frozenset({Role.MAINTAINER}),

@@ -31,6 +31,7 @@ Python 3.14를 `uv`로 관리한다. 먼저 `.env.example`을 `.env`로 복사�
 - Caddy 뒤에서(BL-01): `deploy/Caddyfile`을 참고한다. `WORKSHOP_ORIGIN`은 외부 https origin, `TRUSTED_PROXIES`는 Caddy 주소로 설정한다. `/healthz`는 앱이 보는 scheme을 알려 준다. `-m proxy` 테스트는 실제 Caddy와 uvicorn을 띄우며, `caddy`가 없으면 건너뛴다.
 - `-m cli` 테스트는 버전을 고정한 `skills@1.9.1` CLI를 `npx`로 uvicorn에 실행한다(BL-05. `npx`가 없으면 건너뛰고, 텔레메트리는 항상 끈다). 탐색 목록 항목은 평평한 `skill.zip`을 가리켜야 한다. CLI는 루트에 `SKILL.md`가 없는 ZIP을 무시한다.
 - `uv run python manage.py run_worker`: 백그라운드 워커(BL-02). 리더 에디션 빌드는 워커가 떠 있어야 실행된다. `--once`는 작업 한 건만 처리한다. 테스트에서는 `workshop.jobs.worker.run_pending()`이 대기 작업을 같은 프로세스에서 실행한다.
+- 실행 평가(BL-02, `workshop/evaluations`)는 워커 호스트의 일회용 Docker 컨테이너에서 후보를 실행한다. `EVALUATION_ENABLED`로 켜고 `EVALUATION_ALLOWED_IMAGES`로 이미지를 허용한다. `-m docker` 테스트는 Docker 데몬이 필요하고 처음 한 번 `busybox:1.37`을 받으며, 없으면 건너뛴다. 다른 테스트에서는 `workshop.evaluations.runner.set_runner()`로 가짜 실행기를 넣는다.
 - `uv run pytest`: 전체 테스트(통합 테스트는 compose PostgreSQL이 떠 있어야 한다). 단일 테스트: `uv run pytest tests/domain/test_digest.py::test_digests_match_fixed_vectors`.
 - `uv run ruff check`, `uv run ruff format`
 - 브라우저 테스트(`-m browser`, Playwright Chromium)는 `uv run playwright install chromium`을 한 번 실행하기 전까지 건너뛴다. 스크린샷은 `.output/browser/`에 저장된다. 스크린샷에서 한국어가 제대로 보이려면 호스트에 CJK 글꼴(예: `fonts-noto-cjk`)이 필요하지만, 검증 자체는 글꼴과 무관하다.

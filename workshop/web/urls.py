@@ -1,6 +1,6 @@
 from django.urls import path, register_converter
 
-from . import access_views, edition_views, hook_views, views
+from . import access_views, edition_views, evaluation_views, hook_views, views
 
 
 class DigestConverter:
@@ -23,6 +23,27 @@ urlpatterns = [
     path("workspaces/new", access_views.workspace_create, name="workspace_create"),
     path("workspaces/<slug:slug>/access", access_views.workspace_access, name="workspace_access"),
     path("workspaces/<slug:slug>/grants/add", access_views.grant_add, name="grant_add"),
+    path(
+        "workspaces/<slug:slug>/evaluations",
+        evaluation_views.profiles,
+        name="evaluation_profiles",
+    ),
+    path(
+        "workspaces/<slug:slug>/evaluations/new",
+        evaluation_views.profile_create,
+        name="evaluation_profile_create",
+    ),
+    path(
+        "workspaces/<slug:slug>/evaluations/<int:pk>/disable",
+        evaluation_views.profile_disable,
+        name="evaluation_profile_disable",
+    ),
+    path("skills/<str:name>/evaluate", evaluation_views.evaluate, name="skill_evaluate"),
+    path(
+        "skills/<str:name>/evaluations/<int:pk>",
+        evaluation_views.evaluation_detail,
+        name="evaluation_detail",
+    ),
     path("hooks/compatibility", hook_views.hook_compatibility, name="hook_compatibility"),
     path("workspaces/<slug:slug>/hooks", hook_views.hooks_list, name="hooks_list"),
     path(

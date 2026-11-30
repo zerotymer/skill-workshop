@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 
 from workshop.access import policy
 from workshop.editions import services as edition_services
+from workshop.evaluations import services as evaluation_services
 from workshop.hooks import observations
 from workshop.skills import services
 from workshop.skills.models import Review
@@ -220,3 +221,33 @@ class Events(APIView):
         observation, created = observations.record(request.user, request.data)
         body = {**observations.as_json(observation), "duplicate": not created}
         return Response(body, status=201 if created else 200)
+
+
+class Evaluations(APIView):
+    """Runtime evaluations of one revision (SPEC §10 BL-02). POST {"profile": <id>}."""
+
+    @property
+    def required_scope(self):
+        return "evaluations:run" if self.request.method == "POST" else "skills:read"
+
+    def get(self, request, name, digest):
+        revision = _visible_revision(request, name, digest)
+        rows = [
+            evaluation_services.as_json(e)
+            for e in evaluation_services.visible_evaluations(request.user, revision.skill)
+            if e.revision_id == revision.pk
+        ]
+        return Response({"evaluations": rows})
+
+    def post(self, request, name, digest):
+        revision = _visible_revision(request, name, digest)
+        profile_id = request.data.get("profile")
+        profile = (
+            evaluation_services.profiles_for(revision.skill).filter(pk=profile_id).first()
+            if isinstance(profile_id, int)
+            else None
+        )
+        if profile is None:
+            raise ValidationError({"profile": "an enabled profile id for this skill"})
+        evaluation = evaluation_services.request(request.user, revision, profile)
+        return Response(evaluation_services.as_json(evaluation), status=202)

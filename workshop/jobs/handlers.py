@@ -64,6 +64,13 @@ def hook_deliver(job: Job) -> dict:
     return deliver(job)
 
 
+@handler("evaluation.run")
+def evaluation_run(job: Job) -> dict:
+    from workshop.evaluations.services import run_job
+
+    return run_job(job)
+
+
 def run(job: Job) -> dict:
     function = HANDLERS.get(job.kind)
     if function is None:
