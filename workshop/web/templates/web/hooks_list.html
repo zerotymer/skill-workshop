@@ -4,7 +4,8 @@
 <h1>Hooks: {{ workspace.name }} <code>{{ workspace.slug }}</code></h1>
 <p>Hooks notify an approved destination about release events. Definitions are versioned; a
 Reviewer approves a version and a Maintainer activates it. Hooks live outside skill packages,
-so changing them never changes a package digest. (Delivery arrives with BL-04.)</p>
+so changing them never changes a package digest. Active hooks receive signed deliveries when
+outbound hooks are enabled. <a href="{% url 'web:hook_compatibility' %}">Adapter compatibility</a></p>
 
 {% if errors %}
 <div class="errors"><strong>Not accepted</strong><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>

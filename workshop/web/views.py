@@ -15,6 +15,8 @@ from workshop.access import policy
 from workshop.access.policy import Action, Forbidden, NotVisible
 from workshop.domain.package import validate_skill_name
 from workshop.editions import services as edition_services
+from workshop.hooks import adapters as hook_adapters
+from workshop.hooks import observations as hook_observations
 from workshop.skills import discovery, services
 from workshop.skills.models import Review, Skill
 
@@ -105,6 +107,8 @@ def _detail(request, skill, *, errors=(), status=200):
             else []
         ),
         "published_digests": set(skill.release_events.values_list("new_digest", flat=True)),
+        "activity": hook_observations.activity(user, skill),
+        "observation_keys": list(hook_adapters.OBSERVATIONS),
         "errors": errors,
     }
     return render(request, "web/skill_detail.html", context, status=status)

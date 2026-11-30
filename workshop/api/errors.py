@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_handler
 
 from workshop.access.policy import Forbidden, NotVisible
+from workshop.hooks import observations
 from workshop.skills import services
 
 from .auth import challenge
@@ -32,6 +33,14 @@ def exception_handler(exc, context):
         return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
     if isinstance(exc, services.PackageInvalid):
         return Response({"errors": exc.errors}, status=status.HTTP_400_BAD_REQUEST)
+    if isinstance(exc, observations.InboundDisabled):
+        return Response(
+            {"detail": "agent events are not enabled"}, status=status.HTTP_404_NOT_FOUND
+        )
+    if isinstance(exc, observations.ObservationInvalid):
+        return Response({"errors": exc.errors}, status=status.HTTP_400_BAD_REQUEST)
+    if isinstance(exc, observations.ObservationConflict):
+        return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
     if isinstance(exc, services.NotPublishable):
         return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 

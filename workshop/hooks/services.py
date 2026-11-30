@@ -3,7 +3,7 @@
 Permissions follow the hook's scope (`policy.can_in_scope`): Authors create and add
 versions, Reviewers approve versions they did not write, Maintainers activate an
 approved version or disable the hook. Only candidate viewers can see hooks.
-Dry runs never open a network connection.
+Dry runs never open a network connection. Delivery lives in `delivery.py` (BL-04).
 """
 
 import json
@@ -192,7 +192,9 @@ def dry_run(actor, workspace, skill, event_type: str, config: dict, subscription
     event = event_type if event_type in events.EVENTS else "release.published"
     payload = events.example_payload(event, workspace, skill)
     body = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
-    secret = subscription.secret.value if subscription is not None else "dry-run-secret"
+    from .delivery import active_secrets
+
+    secret_values = active_secrets(subscription) if subscription is not None else []
     timestamp = int(time.time())
     return {
         "delivered": False,
@@ -203,6 +205,8 @@ def dry_run(actor, workspace, skill, event_type: str, config: dict, subscription
             "Content-Type": "application/json",
             "Workshop-Event": event,
             "Workshop-Event-Id": payload["event_id"],
-            "Workshop-Signature": signing.signature(secret, timestamp, body),
+            "Workshop-Signature": signing.signatures(
+                secret_values or ["dry-run-secret"], timestamp, body
+            ),
         },
     }

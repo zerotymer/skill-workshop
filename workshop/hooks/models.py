@@ -83,13 +83,21 @@ class HookReview(AppendOnlyModel):
 
 
 class HookSecret(models.Model):
-    """The subscription's signing secret. Server-side only; shown once at creation."""
+    """A signing secret. Server-side only; shown once when created.
 
-    subscription = models.OneToOneField(
-        HookSubscription, on_delete=models.CASCADE, related_name="secret"
+    Rotation adds a new secret and gives the previous ones an expiry, so both sign
+    deliveries during the grace period (BL-04).
+    """
+
+    subscription = models.ForeignKey(
+        HookSubscription, on_delete=models.CASCADE, related_name="secrets"
     )
     value = models.CharField(max_length=128)
     created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
 
     def __str__(self) -> str:
         return f"secret for {self.subscription}"
@@ -102,6 +110,8 @@ class HookAuditEvent(AppendOnlyModel):
         REVIEW = "review"
         ACTIVATE = "activate"
         DISABLE = "disable"
+        ROTATE = "rotate"
+        REPLAY = "replay"
 
     subscription = models.ForeignKey(
         HookSubscription, on_delete=models.PROTECT, related_name="audit"
@@ -119,3 +129,70 @@ class HookAuditEvent(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"{self.action} {self.subscription}"
+
+
+class HookDelivery(models.Model):
+    """Outbox record: one event for one subscription (SPEC §10 hook contract, BL-04).
+
+    Written in the release transaction together with its delivery job. The body is
+    fixed when recorded, so retries and replays send the same bytes and event ID.
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending"
+        DELIVERED = "delivered"
+        FAILED = "failed"
+        CANCELLED = "cancelled"
+
+    subscription = models.ForeignKey(
+        HookSubscription, on_delete=models.PROTECT, related_name="deliveries"
+    )
+    version = models.ForeignKey(HookVersion, on_delete=models.PROTECT, related_name="+")
+    event_id = models.UUIDField()
+    event_type = models.CharField(max_length=64)
+    body = models.TextField()
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
+    attempts = models.PositiveIntegerField(default=0)
+    last_status_code = models.PositiveIntegerField(null=True, blank=True)
+    last_error = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_attempt_at = models.DateTimeField(null=True, blank=True)
+    delivered_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["subscription", "event_id"], name="unique_delivery_event"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.event_type} {self.event_id} -> {self.subscription}"
+
+
+class AgentObservation(AppendOnlyModel):
+    """An agent-reported event such as `skill.invoked` (BL-04), deduplicated by
+    source (the reporting service identity) and event ID."""
+
+    source = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    event_id = models.UUIDField()
+    event_type = models.CharField(max_length=64)
+    client = models.CharField(max_length=64)
+    workspace = models.ForeignKey("accounts.Workspace", on_delete=models.PROTECT, related_name="+")
+    skill = models.ForeignKey("skills.Skill", on_delete=models.PROTECT, related_name="observations")
+    revision = models.ForeignKey(
+        "skills.PackageRevision", on_delete=models.PROTECT, related_name="observations"
+    )
+    occurred_at = models.DateTimeField()
+    data = models.JSONField()
+    received_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-occurred_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["source", "event_id"], name="unique_observation"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.event_type} {self.skill_id}@{self.revision_id}"

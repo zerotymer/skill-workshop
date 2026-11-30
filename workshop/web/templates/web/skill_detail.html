@@ -104,4 +104,20 @@
   <tr><td colspan="5">Never published.</td></tr>
   {% endfor %}
 </table>
+
+{% if can.read_candidate %}
+<h2>Agent activity</h2>
+<p class="meta">Reported by agent hook adapters. A value the client cannot report is shown as
+unavailable. <a href="{% url 'web:hook_compatibility' %}">Adapter compatibility</a></p>
+<table>
+  <tr><th>When</th><th>Revision</th><th>Client</th>{% for k in observation_keys %}<th>{{ k }}</th>{% endfor %}</tr>
+  {% for a in activity %}
+  <tr><td>{{ a.observation.occurred_at|date:"Y-m-d H:i:s" }}</td><td><code>{{ a.digest }}</code></td>
+      <td>{{ a.observation.client }}</td>
+      {% for c in a.cells %}<td>{% if c.available %}{{ c.value|default_if_none:"—" }}{% else %}<span class="meta">unavailable</span>{% endif %}</td>{% endfor %}</tr>
+  {% empty %}
+  <tr><td colspan="{{ observation_keys|length|add:3 }}">No agent activity reported.</td></tr>
+  {% endfor %}
+</table>
+{% endif %}
 {% endblock %}

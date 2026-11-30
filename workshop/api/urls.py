@@ -37,5 +37,6 @@ urlpatterns = [
         views.Visibility.as_view(),
         name="visibility",
     ),
+    path("events", views.Events.as_view(), name="events"),
     path("editions/<digest:edigest>/export.zip", views.EditionExport.as_view(), name="export"),
 ]

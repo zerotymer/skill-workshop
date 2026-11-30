@@ -1,0 +1,12 @@
+{
+  "session_id": "abc123",
+  "transcript_path": "/home/user/.claude/projects/example/abc123.jsonl",
+  "cwd": "/home/user/project",
+  "permission_mode": "default",
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Skill",
+  "tool_input": { "skill": "pdf-tools", "args": "summarize report.pdf" },
+  "tool_response": "Launching skill: pdf-tools",
+  "tool_use_id": "toolu_01ABC123",
+  "duration_ms": 42
+}

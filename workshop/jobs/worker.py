@@ -89,7 +89,13 @@ class Worker:
             kind, value = outcome
             if kind == "complete":
                 return queue.complete(job, self.worker_id, value)
-            return queue.fail(job, self.worker_id, value, retry=kind == "fail")
+            return queue.fail(
+                job,
+                self.worker_id,
+                value,
+                retry=kind == "fail",
+                backoff_seconds=handlers.backoff_seconds(job.kind),
+            )
         except queue.LeaseLost:
             logger.warning("worker %s lost job %s before recording it", self.worker_id, job.pk)
             return Job.objects.get(pk=job.pk)
