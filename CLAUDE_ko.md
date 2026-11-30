@@ -4,9 +4,9 @@
 
 ## 프로젝트 상태
 
-Skill Workshop은 Agent Skills 패키지를 게시·버전 관리·번역·배포하는 서비스다. **아직 애플리케이션 코드가 없으므로** 빌드·린트·테스트 명령도 없다. 설계는 `references/SPEC.md`(영어)와 `references/SPEC_ko.md`(한국어)에 있다. 두 파일은 번역 쌍이므로 함께 수정한다. 무엇이든 설계하거나 구현하기 전에 관련 SPEC 절을 읽는다. `references/ARCHITECTURE_ko.md`(영어판 `ARCHITECTURE.md`)에 선택한 최소 아키텍처, 모듈 경계, 마일스톤, 결정 사항이 있다. 이를 따르고, 결정이 바뀌면 두 파일을 함께 고친다.
+Skill Workshop은 Agent Skills 패키지를 게시·버전 관리·번역·배포하는 서비스다. 구현은 아키텍처 문서의 마일스톤을 따르며, M1(프로젝트 골격과 `workshop/domain/`)이 출발점이다. 설계는 `references/SPEC.md`(영어)와 `references/SPEC_ko.md`(한국어)에 있다. 두 파일은 번역 쌍이므로 함께 수정한다. 무엇이든 설계하거나 구현하기 전에 관련 SPEC 절을 읽는다. `references/ARCHITECTURE_ko.md`(영어판 `ARCHITECTURE.md`)에 선택한 최소 아키텍처, 모듈 경계, 마일스톤, 결정 사항이 있다. 이를 따르고, 결정이 바뀌면 두 파일을 함께 고친다.
 
-예정 스택(SPEC §1, §8): 최소 배포는 Django 애플리케이션 하나와 PostgreSQL이며, 인가 서버는 Django OAuth Toolkit을 쓴다. Gitea, 기계 번역, 백그라운드 워커, Caddy 리버스 프록시는 선택 통합(SPEC §10 백로그)이며 기본 요구 사항으로 만들지 않는다.
+스택(SPEC §1, §8): 최소 배포는 Django 애플리케이션 하나(`workshop/`, ASGI로 실행)와 PostgreSQL이며, 인가 서버는 Django OAuth Toolkit을 쓴다. Gitea, 기계 번역, 백그라운드 워커, Caddy 리버스 프록시는 선택 통합(SPEC §10 백로그)이며 기본 요구 사항으로 만들지 않는다.
 
 ## 아키텍처 불변 조건
 
@@ -20,6 +20,17 @@ Skill Workshop은 Agent Skills 패키지를 게시·버전 관리·번역·배�
 - **직무 분리.** 후보를 편집한 사람은 그 후보를 승인할 수 없다. 서비스 아이덴티티(Gitea 가져오기, 평가 워커)는 승인하거나 게시할 수 없다.
 
 SPEC §9에 구현이 충족해야 할 인수 기준이 있다.
+
+## 개발 명령
+
+Python 3.14를 `uv`로 관리한다. 먼저 `.env.example`을 `.env`로 복사한다. 설정은 모두 환경 변수나 `.env`에서 읽는다.
+
+- `docker compose up -d --wait`: 개발용 PostgreSQL을 띄운다(`compose.yaml`의 유일한 서비스).
+- `uv run python manage.py migrate`, `uv run python manage.py check`
+- `uv run pytest`: 전체 테스트. 단일 테스트: `uv run pytest tests/domain/test_digest.py::test_digests_match_fixed_vectors`.
+- `uv run ruff check`, `uv run ruff format`
+
+`workshop/domain/`은 Django를 import하지 않는다. `tests/domain/test_digest.py`의 고정 다이제스트 벡터는 테스트를 통과시키려고 다시 생성하지 않는다. 바꾸면 모든 리비전 ID가 바뀐다. JWT 서명 키는 `JWT_SIGNING_KEY` 또는 `JWT_SIGNING_KEY_FILE`에서 읽고, 둘 다 없으면 `workshop/oauth/keys.py`가 처음 쓸 때 `.keys/`에 생성한다.
 
 ## 하네스 명령
 
@@ -61,7 +72,7 @@ agent-harness-tui는 이 초기 구성만 만들었고 더는 쓰지 않는다. 
 ### Git
 
 - 추적: `instructions/`(`instructions/.completed/`와 `instructions/completed.log` 포함), `references/`, `.skills/`, 루트 지침 파일.
-- 제외: `.output/`, `.claude/skills/`, `instructions/agent.db`, `instructions/agent.db-wal`, `instructions/agent.db-shm`, `instructions/agent.db-journal`. 인증 정보는 추적 파일에 넣지 않는다.
+- 제외: `.output/`, `.claude/skills/`, `.env`, `.keys/`, `.venv/`, 캐시, `instructions/agent.db`, `instructions/agent.db-wal`, `instructions/agent.db-shm`, `instructions/agent.db-journal`. 인증 정보는 추적 파일에 넣지 않는다.
 
 ### 스킬
 

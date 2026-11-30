@@ -4,3 +4,9 @@
 /instructions/agent.db-wal
 /instructions/agent.db-shm
 /instructions/agent.db-journal
+/.env
+/.keys/
+/.venv/
+__pycache__/
+/.pytest_cache/
+/.ruff_cache/
