@@ -27,7 +27,8 @@ Python 3.14 managed with `uv`. Copy `.env.example` to `.env` first; settings rea
 
 - `docker compose up -d --wait`: start the development PostgreSQL (the only service in `compose.yaml`).
 - `uv run python manage.py migrate`, `uv run python manage.py check`
-- `uv run uvicorn workshop.config.asgi:application`: run the app. Use this, not `runserver`, to get `/mcp` (the ASGI entry point routes `/mcp` to the MCP SDK app).
+- `uv run uvicorn --no-proxy-headers workshop.config.asgi:application`: run the app. Use this, not `runserver`, to get `/mcp` (the ASGI entry point routes `/mcp` to the MCP SDK app). Keep `--no-proxy-headers`: forwarded headers are trusted only through `TRUSTED_PROXIES`, applied in `workshop/config/asgi.py`.
+- Behind Caddy (BL-01): see `deploy/Caddyfile`; set `WORKSHOP_ORIGIN` to the external https origin and `TRUSTED_PROXIES` to Caddy's address. `/healthz` reports the scheme the app sees. `-m proxy` tests run a real Caddy and uvicorn and are skipped without `caddy`.
 - `uv run pytest`: all tests (integration tests need the compose PostgreSQL running). Single test: `uv run pytest tests/domain/test_digest.py::test_digests_match_fixed_vectors`.
 - `uv run ruff check` and `uv run ruff format`
 - Browser tests (`-m browser`, Playwright Chromium) are skipped until `uv run playwright install chromium` has run once; screenshots go to `.output/browser/`. Korean text needs a CJK font on the host (e.g. `fonts-noto-cjk`) to look right in screenshots; the assertions do not depend on it.

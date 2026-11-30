@@ -1,0 +1,18 @@
+# Skill Workshop behind Caddy (SPEC §10 BL-01). Example; adapt the site address.
+#
+# Caddy terminates HTTPS and forwards Web, REST (/api), MCP (/mcp), OAuth (/o/) and
+# discovery (/.well-known/) unchanged to the application. Run the app with:
+#
+#   WORKSHOP_ORIGIN=https://skills.example.com TRUSTED_PROXIES=127.0.0.1 \
+#     uv run uvicorn --no-proxy-headers --host 127.0.0.1 --port 8000 \
+#     workshop.config.asgi:application
+#
+# Caddy sets X-Forwarded-For/Proto itself and preserves the Host header. No response
+# compression: it could hold back the MCP event stream.
+
+{$WORKSHOP_SITE:skills.example.com} {
+	reverse_proxy {$WORKSHOP_UPSTREAM:127.0.0.1:8000} {
+		# Pass MCP (text/event-stream) responses through without buffering.
+		flush_interval -1
+	}
+}
