@@ -1,0 +1,16 @@
+{% extends "web/base.html" %}
+{% block title %}Evaluation · {{ skill.name }} · Skill Workshop{% endblock %}
+{% block content %}
+<p><a href="{% url 'web:skill_detail' skill.name %}">← {{ skill.name }}</a></p>
+<h1>Evaluation {{ evaluation.pk }}: {{ status }}</h1>
+<p>Revision <code>{{ evaluation.revision.digest }}</code> · profile {{ evaluation.profile.name }} ·
+image <code>{{ evaluation.spec.image }}</code> · command <code>{{ evaluation.spec.command|join:" " }}</code> ·
+attempts {{ evaluation.job.attempts }}</p>
+{% if evaluation.job.error %}<div class="errors">{{ evaluation.job.error }}</div>{% endif %}
+{% if result %}
+<p>Exit code {{ result.exit_code|default_if_none:"—" }}{% if result.timed_out %} · timed out{% endif %}{% if result.output_truncated %} · output truncated{% endif %}</p>
+{% if result.result %}<h2>Result</h2><pre>{{ result.result }}</pre>{% endif %}
+<h2>Output</h2>
+<pre>{{ result.output }}</pre>
+{% endif %}
+{% endblock %}

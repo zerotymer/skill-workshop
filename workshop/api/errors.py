@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_handler
 
 from workshop.access.policy import Forbidden, NotVisible
+from workshop.evaluations import services as evaluation_services
 from workshop.hooks import observations
 from workshop.skills import services
 
@@ -41,6 +42,8 @@ def exception_handler(exc, context):
         return Response({"errors": exc.errors}, status=status.HTTP_400_BAD_REQUEST)
     if isinstance(exc, observations.ObservationConflict):
         return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
+    if isinstance(exc, evaluation_services.EvaluationInvalid):
+        return Response({"errors": exc.errors}, status=status.HTTP_400_BAD_REQUEST)
     if isinstance(exc, services.NotPublishable):
         return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 

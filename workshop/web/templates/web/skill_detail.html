@@ -106,6 +106,27 @@
 </table>
 
 {% if can.read_candidate %}
+<h2>Evaluations</h2>
+<p class="meta">Runtime evaluations run a candidate in a disposable container with a profile a
+Maintainer defined. They never change a release.</p>
+{% if evaluation_profiles %}
+<form method="post" action="{% url 'web:skill_evaluate' skill.name %}">{% csrf_token %}
+  <select name="digest">{% for row in rows %}<option value="{{ row.revision.digest }}">{{ row.revision.digest|truncatechars:24 }}</option>{% endfor %}</select>
+  <select name="profile">{% for p in evaluation_profiles %}<option value="{{ p.pk }}">{{ p.name }} ({{ p.image }})</option>{% endfor %}</select>
+  <button>Evaluate</button>
+</form>
+{% endif %}
+<table>
+  <tr><th>Requested</th><th>Revision</th><th>Profile</th><th>Status</th><th>By</th></tr>
+  {% for e, state in evaluations %}
+  <tr><td><a href="{% url 'web:evaluation_detail' skill.name e.pk %}">{{ e.created_at|date:"Y-m-d H:i:s" }}</a></td>
+      <td><code>{{ e.revision.digest }}</code></td><td>{{ e.profile.name }}</td><td>{{ state }}</td>
+      <td>{{ e.requested_by.get_username }}</td></tr>
+  {% empty %}
+  <tr><td colspan="5">No evaluations.</td></tr>
+  {% endfor %}
+</table>
+
 <h2>Agent activity</h2>
 <p class="meta">Reported by agent hook adapters. A value the client cannot report is shown as
 unavailable. <a href="{% url 'web:hook_compatibility' %}">Adapter compatibility</a></p>
