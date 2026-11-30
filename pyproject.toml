@@ -21,6 +21,9 @@ package = false
 DJANGO_SETTINGS_MODULE = "workshop.config.settings"
 testpaths = ["tests"]
 addopts = "-ra"
+markers = [
+    "browser: needs Playwright Chromium (uv run playwright install chromium); skipped if missing",
+]
 
 [tool.ruff]
 line-length = 100
@@ -37,5 +40,6 @@ ignore = []
 dev = [
     "pytest>=9.2.0",
     "pytest-django>=4.14.0",
+    "pytest-playwright>=0.10.0",
     "ruff>=0.17.6",
 ]

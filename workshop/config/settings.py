@@ -119,3 +119,6 @@ PACKAGE_ARCHIVE_LIMITS = {
     "max_total_bytes": int(env("PACKAGE_MAX_TOTAL_BYTES", str(50 * 1024 * 1024))),
 }
 PACKAGE_UPLOAD_MAX_BYTES = int(env("PACKAGE_UPLOAD_MAX_BYTES", str(50 * 1024 * 1024)))
+
+# Reader edition locales (SPEC §4). The first summaries are Korean.
+READER_LOCALES = [loc.strip() for loc in env("READER_LOCALES", "ko").split(",") if loc.strip()]

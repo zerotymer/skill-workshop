@@ -80,6 +80,10 @@ Streamable HTTP at `/mcp` with three tools: `search_skills` (permission filter a
 - Markdown through `markdown-it-py` with raw HTML disabled and an allow-list of link schemes. Internal links are rewritten to relative export paths.
 - Deterministic output: sorted ZIP entries, fixed timestamps and permissions, sorted JSON metadata. The same input always yields the same `edition_digest`.
 - One local CSS file. No JavaScript or CDN.
+- Tree layout: `index.html`, `pages/<path>.html` per Markdown or text file, `files/<path>` with original bytes (active types such as HTML, SVG and JavaScript get a `.download` suffix and are linked with `download`), `style.css`, and `edition.json` (package digest, locale, approved summaries with authors and reviewer, renderer version; never the edition digest). The renderer is `workshop/editions/render.py` and has no Django imports.
+- `validate_export()` runs on every build: each relative `href`/`src` must resolve inside the tree, only `<a>` may point outside (http, https, mailto), and scripts, frames and event handlers are rejected. A failed build creates no edition, so the current pointer keeps the previous one.
+- Two review steps. A Reviewer approves each summary's exact content (a hash of its sections and source file); only approved summaries are rendered, and the rest show the original with a language label. A Reviewer then approves the edition digest, and a Maintainer publishes it to the `(revision, locale)` pointer. Summary writers may approve neither. Copying summaries to a new revision creates unapproved drafts.
+- Online, editions are served at `/editions/{digest}/...` with a CSP that allows only the edition's own styles and images; files under `files/` are attachments. Readers see an edition only after it has been published for a revision they can read.
 
 ## 8. Development environment
 
@@ -107,3 +111,4 @@ Streamable HTTP at `/mcp` with three tools: `search_skills` (permission filter a
 | Signing key | `.env` first; otherwise generate once and persist to `.keys/` | Final |
 | Skill names | ASCII `[a-z0-9-]`, 1–64 characters, plus the `skills-ref` rules | Final (M3) |
 | Ownership | Owner administers access only; content needs a content role. Owners are users, not teams | Final (M3) |
+| Translation review | Two steps: summary content approval, then edition digest approval | Final (M4) |
