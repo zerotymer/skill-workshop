@@ -19,7 +19,7 @@ These rules span several SPEC sections and are easy to break in isolation:
 - **Access control.** Check access on every list, detail and download, including digest URLs, edition assets and manifests. Return 404 for resources the caller cannot see and 403 for forbidden actions on visible ones. Blob deduplication never grants cross-skill access. Database grants are rechecked on every request, even with an unexpired JWT. New revisions start private. Making one public is a separate audited action.
 - **Separation of duties.** An editor of a candidate cannot approve it. Service identities (Gitea import, evaluation worker) can never approve or publish.
 
-SPEC §9 lists the acceptance criteria that any implementation must satisfy.
+SPEC §9 lists the acceptance criteria that any implementation must satisfy. `references/ACCEPTANCE.md` (Korean pair `ACCEPTANCE_ko.md`) maps every clause to the tests that prove it; when you change or move such a test, update both tables (`tests/acceptance/test_traceability.py` fails on citations of missing tests).
 
 ## Development commands
 
