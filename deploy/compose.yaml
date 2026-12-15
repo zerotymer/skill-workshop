@@ -1,0 +1,117 @@
+# Skill Workshop from the published image: PostgreSQL, a one-off migration, the app and
+# Caddy for HTTPS (SPEC §10 BL-01). The worker (BL-02) is optional: `--profile worker`.
+#
+#   cp deploy/.env.example deploy/.env    # fill in the required values
+#   docker compose -f deploy/compose.yaml up -d
+#   docker compose -f deploy/compose.yaml --profile worker up -d   # with the worker
+#
+# Only Caddy publishes ports. The app trusts forwarded headers from Caddy's fixed address
+# alone. The repository's root compose.yaml stays the development database only.
+
+name: skill-workshop
+
+x-app: &app
+  image: ${WORKSHOP_IMAGE:-ghcr.io/zerotymer/skill-workshop:main}
+  restart: unless-stopped
+  env_file:
+    - path: .env
+      required: true
+  environment:
+    POSTGRES_HOST: db
+    POSTGRES_DB: ${POSTGRES_DB:-workshop}
+    POSTGRES_USER: ${POSTGRES_USER:-workshop}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+    DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?set DJANGO_SECRET_KEY in deploy/.env}
+    DJANGO_ALLOWED_HOSTS: ${WORKSHOP_SITE:?set WORKSHOP_SITE in deploy/.env}
+    WORKSHOP_ORIGIN: https://${WORKSHOP_SITE}
+    TRUSTED_PROXIES: 172.30.80.2
+    WORKER_ENABLED: ${WORKER_ENABLED:-false}
+  volumes:
+    # Generated JWT signing key when JWT_SIGNING_KEY(_FILE) is not set. Keep this volume:
+    # losing the key invalidates every issued token.
+    - keys:/var/lib/workshop/keys
+  networks: [workshop]
+
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-workshop}
+      POSTGRES_USER: ${POSTGRES_USER:-workshop}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    networks: [workshop]
+
+  migrate:
+    <<: *app
+    restart: "no"
+    command: ["python", "manage.py", "migrate", "--noinput"]
+    depends_on:
+      db: {condition: service_healthy}
+
+  app:
+    <<: *app
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import os, urllib.request as u
+          host = os.environ["DJANGO_ALLOWED_HOSTS"].split(",")[0]
+          u.urlopen(u.Request("http://127.0.0.1:8000/healthz", headers={"Host": host}), timeout=3)
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  worker:
+    <<: *app
+    profiles: [worker]
+    command: ["python", "manage.py", "run_worker"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      WORKSHOP_SITE: ${WORKSHOP_SITE:?set WORKSHOP_SITE in deploy/.env}
+      WORKSHOP_UPSTREAM: app:8000
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      app: {condition: service_healthy}
+    networks:
+      workshop:
+        ipv4_address: 172.30.80.2
+
+networks:
+  workshop:
+    ipam:
+      config:
+        - subnet: 172.30.80.0/24
+          # Other containers get addresses from the upper half, so Caddy's fixed
+          # address (the only trusted proxy) is never handed to anyone else.
+          ip_range: 172.30.80.128/25
+
+volumes:
+  pgdata:
+  keys:
+  caddy-data:
+  caddy-config:

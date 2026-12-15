@@ -1,0 +1,8 @@
+# The Dockerfile copies only what it needs; this keeps the build context small and free
+# of secrets and local state.
+*
+!pyproject.toml
+!uv.lock
+!manage.py
+!workshop/
+**/__pycache__/

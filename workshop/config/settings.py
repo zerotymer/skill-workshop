@@ -53,6 +53,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -102,7 +103,23 @@ TIME_ZONE = "UTC"
 USE_I18N = True
 USE_TZ = True
 
+# Static files are served by the app itself through WhiteNoise, so the image needs no web
+# server or volume for them. `STATIC_MANIFEST` (on in the container image, after
+# `collectstatic`) switches to hashed, compressed, forever-cacheable names; it needs the
+# manifest, so development and tests leave it off. With DEBUG, files come straight from the
+# app directories without `collectstatic`. `collectstatic` writes to STATIC_ROOT (set in the
+# image); unset, WhiteNoise serves only through the finders.
 STATIC_URL = "static/"
+STATIC_ROOT = Path(os.environ["STATIC_ROOT"]) if os.environ.get("STATIC_ROOT") else None
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"
+        if env_bool("STATIC_MANIFEST", False)
+        else "django.contrib.staticfiles.storage.StaticFilesStorage"
+    },
+}
+WHITENOISE_USE_FINDERS = DEBUG
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # JWT signing key (references/ARCHITECTURE.md §4). `JWT_SIGNING_KEY` holds a PEM

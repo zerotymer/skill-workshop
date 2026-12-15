@@ -7,6 +7,8 @@
 #     uv run uvicorn --no-proxy-headers --host 127.0.0.1 --port 8000 \
 #     workshop.config.asgi:application
 #
+# With the container image, deploy/compose.yaml runs this file with WORKSHOP_UPSTREAM=app:8000.
+#
 # Caddy sets X-Forwarded-For/Proto itself and preserves the Host header. No response
 # compression: it could hold back the MCP event stream.
 

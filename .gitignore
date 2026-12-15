@@ -13,3 +13,4 @@ __pycache__/
 
 # Paseo workspace config (local)
 paseo.json
+/deploy/.env
