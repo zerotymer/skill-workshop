@@ -7,6 +7,12 @@ release tag (`vX.Y.Z`); CI refuses to publish an image when they differ.
 
 ## [Unreleased]
 
+### Added
+
+- Operator deployment guide, `references/DEPLOYMENT.md` (Korean pair `DEPLOYMENT_ko.md`):
+  install from the published image, first administrator, JWT signing key, optional features,
+  backup and restore, upgrade and rollback, troubleshooting.
+
 ## [0.1.0] - 2026-12-16
 
 First release. It covers milestones M1–M6, backlog items BL-01 to BL-05 and the container
